@@ -32,7 +32,7 @@ export default function PaymentMethodPicker({
               key={m.id}
               type="button"
               onClick={() => onChange(m.id)}
-              className={`py-3 px-4 border font-mono text-[12px] tracking-wide text-left transition-all ${
+              className={`py-3.5 px-4 border rounded-ctl text-[13px] font-medium text-left transition-all ${
                 m.id === value ? "border-primary text-primary bg-primary/5" : "border-line/40 text-fg/50 hover:border-line"
               }`}
             >
@@ -66,7 +66,7 @@ function PaymentMethodDetails({ method, proof }: { method: PaymentMethod; proof?
   };
 
   return (
-    <div className={`border border-line/40 bg-panel p-4 flex flex-col gap-4 ${proof ? "md:flex-row" : "sm:flex-row"}`}>
+    <div className={`border border-line/40 bg-panel rounded-card p-4 flex flex-col gap-4 ${proof ? "md:flex-row" : "sm:flex-row"}`}>
       {method.qrCode && (
         <a
           href={method.qrCode}

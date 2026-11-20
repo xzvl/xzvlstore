@@ -75,7 +75,7 @@ export default function PaymentProofUpload({
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); if (!uploading) upload(e.dataTransfer.files); }}
-        className={`relative flex flex-col items-center justify-center gap-1.5 min-h-[160px] p-3 border border-dashed text-center transition-colors ${
+        className={`relative flex flex-col items-center justify-center gap-1.5 min-h-[160px] p-3 border border-dashed rounded-ctl text-center transition-colors ${
           uploading ? "cursor-wait" : "cursor-pointer"
         } ${
           dragOver ? "border-primary bg-primary/5"
@@ -126,7 +126,7 @@ export default function PaymentProofUpload({
       )}
 
       {check && (
-        <div className={`border px-3 py-2 space-y-1 ${check.verified ? "border-green-400/40 bg-green-400/5" : "border-orange-400/40 bg-orange-400/5"}`}>
+        <div className={`border rounded-ctl px-3 py-2 space-y-1 ${check.verified ? "border-green-400/40 bg-green-400/5" : "border-orange-400/40 bg-orange-400/5"}`}>
           <p className={`flex items-center gap-1 font-mono text-[10px] tracking-widest uppercase ${check.verified ? "text-green-400" : "text-orange-400"}`}>
             <span className="material-symbols-outlined text-[14px]">{check.verified ? "verified" : "pending"}</span>
             {check.verified ? "Payment details matched" : "Needs manual review"}

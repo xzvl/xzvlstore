@@ -38,7 +38,7 @@ export default function AccountDashboardPage() {
 
   return (
     <>
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
         <Kpi label="Total orders" icon="receipt_long" value={orders.length.toLocaleString()} hint="All time" />
         <Kpi label="Open orders" icon="pending_actions" value={openOrders.length.toLocaleString()} hint="Not yet completed" />
         <Kpi label="Total spent" icon="payments" value={peso(spent)} hint="Completed orders" />
@@ -50,35 +50,35 @@ export default function AccountDashboardPage() {
           title="Customer"
           subtitle="Your account details"
           action={
-            <Link href="/account/profile" className="text-[12px] text-primary hover:underline underline-offset-2">
+            <Link href="/account/profile" className="inline-flex items-center rounded-full bg-fg/[0.07] hover:bg-primary hover:text-white px-3.5 py-1.5 text-[12px] font-semibold text-fg/80 transition-colors">
               Edit
             </Link>
           }
         />
-        <dl className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
+        <dl className="p-5 md:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
           <div>
-            <dt className="text-[11px] uppercase tracking-wider text-accent/60 mb-1">Name</dt>
-            <dd className="text-fg">{fullName}</dd>
+            <dt className="text-[12px] text-fg/45 mb-1">Name</dt>
+            <dd className="text-fg font-medium">{fullName}</dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wider text-accent/60 mb-1">Email</dt>
+            <dt className="text-[12px] text-fg/45 mb-1">Email</dt>
             <dd className="text-fg truncate">{profile.email}</dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wider text-accent/60 mb-1">Phone</dt>
-            <dd className="text-fg">{phone}</dd>
+            <dt className="text-[12px] text-fg/45 mb-1">Phone</dt>
+            <dd className="text-fg font-medium">{phone}</dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wider text-accent/60 mb-1">Type</dt>
+            <dt className="text-[12px] text-fg/45 mb-1">Type</dt>
             <dd>
-              <span className="inline-flex items-center text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded border text-primary border-primary/30 bg-primary/10">
+              <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-1 rounded-full border text-primary border-primary/30 bg-primary/10">
                 Customer
               </span>
             </dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="text-[11px] uppercase tracking-wider text-accent/60 mb-1">Address</dt>
-            <dd className="text-fg">{address}</dd>
+            <dt className="text-[12px] text-fg/45 mb-1">Address</dt>
+            <dd className="text-fg font-medium">{address}</dd>
           </div>
         </dl>
       </section>
@@ -86,7 +86,7 @@ export default function AccountDashboardPage() {
       {missing.length > 0 && (
         <Link
           href={profile.facebook_url.trim() ? "/account/billing" : "/account/profile"}
-          className="flex items-start gap-3 border border-primary/30 bg-primary/5 rounded-lg px-4 py-3 hover:bg-primary/10 transition-colors"
+          className="flex items-start gap-3 border border-primary/30 bg-primary/5 rounded-card px-5 py-4 hover:bg-primary/10 transition-colors"
         >
           <span className="material-symbols-outlined text-primary text-[18px] flex-shrink-0 mt-0.5">info</span>
           <div>
@@ -102,7 +102,7 @@ export default function AccountDashboardPage() {
         <CardHeader
           title="Recent orders"
           action={orders.length > 0 ? (
-            <Link href="/account/orders" className="text-[12px] text-primary hover:underline underline-offset-2">
+            <Link href="/account/orders" className="inline-flex items-center rounded-full bg-fg/[0.07] hover:bg-primary hover:text-white px-3.5 py-1.5 text-[12px] font-semibold text-fg/80 transition-colors">
               View all
             </Link>
           ) : undefined}
@@ -110,25 +110,25 @@ export default function AccountDashboardPage() {
         {recent.length === 0 ? (
           <div className="text-center py-10 px-4">
             <span className="material-symbols-outlined text-[32px] text-accent/40">shopping_bag</span>
-            <p className="text-[13px] text-accent/70 mt-2">No orders yet.</p>
-            <Link href="/" className="inline-block mt-3 text-[13px] text-primary hover:underline underline-offset-2">
+            <p className="text-[14px] text-fg/60 mt-2">No orders yet.</p>
+            <Link href="/" className="inline-flex mt-4 rounded-full bg-primary text-white px-5 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all">
               Browse the store
             </Link>
           </div>
         ) : (
-          <ul className="divide-y divide-line/15">
+          <ul className="divide-y divide-line/10">
             {recent.map(order => (
               <li key={order.id}>
                 <Link
                   href="/account/orders"
-                  className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-fg/[0.03] transition-colors"
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-5 py-4 hover:bg-fg/[0.03] transition-colors"
                 >
                   <span className="min-w-0">
-                    <span className="block text-[13px] text-fg tabular-nums">
-                      {formatDate(order.created_at)}
-                      {order.order_number != null && <span className="text-accent/60"> · #{order.order_number}</span>}
+                    <span className="block text-[14px] font-semibold text-fg tabular-nums">
+                      {order.order_number != null ? `Order #${order.order_number}` : "Order"}
+                      <span className="font-normal text-fg/45"> · {formatDate(order.created_at)}</span>
                     </span>
-                    <span className="block text-[12px] text-accent/70 truncate">
+                    <span className="block text-[12px] text-fg/50 truncate">
                       {order.items.map(it => `${it.product} ×${it.qty}`).join(", ")}
                     </span>
                   </span>
@@ -144,18 +144,18 @@ export default function AccountDashboardPage() {
       </section>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Link href="/account/favorites" className={`${CARD} p-4 flex items-center gap-3 hover:border-primary/40 transition-colors`}>
+        <Link href="/account/favorites" className={`${CARD} p-5 flex items-center gap-4 hover:ring-primary/50 transition-colors`}>
           <span className="material-symbols-outlined text-primary text-[22px]">favorite</span>
           <span>
             <span className="block text-[14px] font-semibold text-fg tabular-nums">{favorites.length} in your favorites</span>
-            <span className="block text-[12px] text-accent/60">Products you&apos;ve favorited</span>
+            <span className="block text-[12px] text-fg/45">Products you&apos;ve favorited</span>
           </span>
         </Link>
-        <Link href="/account/waitlist" className={`${CARD} p-4 flex items-center gap-3 hover:border-primary/40 transition-colors`}>
+        <Link href="/account/waitlist" className={`${CARD} p-5 flex items-center gap-4 hover:ring-primary/50 transition-colors`}>
           <span className="material-symbols-outlined text-primary text-[22px]">notifications</span>
           <span>
             <span className="block text-[14px] font-semibold text-fg tabular-nums">{waitlist.length} on your waitlist</span>
-            <span className="block text-[12px] text-accent/60">Products you&apos;re waiting on</span>
+            <span className="block text-[12px] text-fg/45">Products you&apos;re waiting on</span>
           </span>
         </Link>
       </section>

@@ -8,6 +8,7 @@ import type { DbProduct } from "@/lib/supabase";
 import { BUNDLE_BLOCKED_REASON, blocksBundle, type BundleItemRef, type ResolvedBundle } from "@/lib/bundle-types";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import { ImageUploader, TogglePill } from "../products/_form";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const INPUT = "w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 focus:ring-2 focus:ring-primary/20";
 const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
@@ -159,10 +160,7 @@ export default function BundleForm({ bundleId }: { bundleId?: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 

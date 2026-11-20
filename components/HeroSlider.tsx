@@ -44,7 +44,7 @@ export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   return (
     <section className="px-3 md:px-6 pt-2 md:pt-3">
       <div
-        className="hero-colors relative max-w-[1440px] mx-auto overflow-hidden rounded-[28px] md:rounded-[40px] min-h-[600px] md:min-h-[640px] lg:min-h-[700px] ring-1 ring-fg/10"
+        className="hero-colors relative max-w-[1440px] mx-auto overflow-hidden rounded-[28px] md:rounded-[40px] h-[660px] md:h-[640px] lg:h-[700px] ring-1 ring-fg/10"
         style={{ ...slideVars(slide), backgroundColor: bg() }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
@@ -88,9 +88,9 @@ export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
           className="absolute -bottom-1/3 right-[-10%] w-[55%] aspect-square rounded-full pointer-events-none blur-[140px] opacity-25 bg-accent/50"
         />
 
-        <div className="relative grid md:grid-cols-[1.05fr_1fr] items-center gap-2 md:gap-8 px-6 md:px-14 lg:px-20 pt-8 pb-24 md:py-20 min-h-[inherit]">
+        <div className="relative grid md:grid-cols-[1.05fr_1fr] items-center gap-2 md:gap-8 px-6 md:px-14 lg:px-20 pt-8 pb-24 md:py-20 h-full">
           {/* Art — first on phones */}
-          <div className="relative order-1 md:order-2 h-[260px] sm:h-[320px] md:h-[520px] lg:h-[580px]">
+          <div className="relative order-1 md:order-2 h-[240px] sm:h-[290px] md:h-[520px] lg:h-[580px]">
             {slides.map((s, i) => (
               <div
                 key={s.id}
@@ -127,7 +127,7 @@ export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
               </p>
             )}
             <h1
-              className="font-display font-extrabold leading-[0.95] !tracking-[-0.035em]"
+              className="font-display font-extrabold leading-[0.95] !tracking-[-0.035em] line-clamp-3 md:line-clamp-none"
               style={{ fontSize: "clamp(2.5rem, 7vw, 5.75rem)", color: fg() }}
             >
               {slide.titleWhite}
@@ -135,7 +135,7 @@ export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
               <span className="text-primary">{slide.titleRed}</span>
             </h1>
             {slide.description && (
-              <p className="mt-4 md:mt-6 text-[15px] md:text-[17px] leading-relaxed max-w-md line-clamp-4 md:line-clamp-none" style={{ color: fg(0.7) }}>
+              <p className="mt-4 md:mt-6 text-[15px] md:text-[17px] leading-relaxed max-w-md line-clamp-3 md:line-clamp-none" style={{ color: fg(0.7) }}>
                 {slide.description}
               </p>
             )}

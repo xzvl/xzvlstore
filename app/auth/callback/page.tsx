@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseClient } from "@/lib/supabase-client";
+import { Skeleton } from "@/components/Skeleton";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -31,10 +32,12 @@ export default function AuthCallbackPage() {
   }, [router]);
 
   return (
-    <div className="min-h-screen bg-deep flex items-center justify-center">
-      <div className="flex items-center gap-3 font-mono text-[12px] text-accent/40">
-        <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-        Signing you in…
+    <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
+      <div role="status" className="w-full max-w-sm rounded-card bg-panel ring-1 ring-line/20 p-6 space-y-4">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-4 w-full opacity-70" />
+        <Skeleton className="h-12 w-full !rounded-full" />
+        <span className="sr-only">Signing you in…</span>
       </div>
     </div>
   );

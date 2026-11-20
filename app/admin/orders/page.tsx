@@ -10,6 +10,7 @@ import { OrderQuickEditModal } from "./_quick-edit";
 import { ORDERS_FILTER_KEY } from "./_form";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import { withHttps } from "@/lib/url";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const STATUS_TABS: { value: string; label: string; icon: string }[] = [
   { value: "default", label: "Default", icon: "inbox" },
@@ -790,10 +791,7 @@ function AdminOrdersPageInner() {
 
           {/* Orders list */}
           {loading ? (
-            <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-              <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-              Loading orders…
-            </div>
+            <SkeletonRows />
           ) : visibleOrders.length === 0 ? (
             <div className="text-center py-16 tabular-nums text-[13px] text-accent/50">No orders found.</div>
           ) : (
@@ -1120,10 +1118,7 @@ function AdminOrdersPageInner() {
 export default function AdminOrdersPage() {
   return (
     <Suspense fallback={
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading orders…
-      </div>
+      <SkeletonRows />
     }>
       <AdminOrdersPageInner />
     </Suspense>

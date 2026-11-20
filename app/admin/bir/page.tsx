@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Order, DbProduct } from "@/lib/supabase";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type LedgerEntry = {
   id: string;
@@ -656,10 +657,7 @@ function AdminBirPageInner() {
 
       {/* Content */}
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading…
-        </div>
+        <SkeletonRows />
       ) : tab === "gj" ? (
         <JournalTable pages={gjPages} pagePrefix="General Journal" />
       ) : tab === "crj" ? (
@@ -725,10 +723,7 @@ function AdminBirPageInner() {
 export default function AdminBirPage() {
   return (
     <Suspense fallback={
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     }>
       <AdminBirPageInner />
     </Suspense>

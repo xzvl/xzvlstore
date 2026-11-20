@@ -14,7 +14,7 @@ export default function ShippingPage() {
           action={
             <button
               onClick={copyBillingToShipping}
-              className="text-[12px] text-accent/70 hover:text-primary transition-colors flex items-center gap-1 px-2 py-1 border border-line/40"
+              className="text-[12px] text-fg/80 transition-colors flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-fg/[0.07] hover:bg-primary hover:text-white font-semibold"
             >
               <span className="material-symbols-outlined text-[15px]">content_copy</span>
               Copy from billing

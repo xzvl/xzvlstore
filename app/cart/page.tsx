@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import BlockedBanner from "@/components/BlockedBanner";
 import { matchArea, useAreas, useShippingQuote } from "@/components/AreaFields";
 import { supabaseClient } from "@/lib/supabase-client";
+import { Skeleton } from "@/components/Skeleton";
 
 export default function CartPage() {
   const { items, removeItem, updateQty, total, count, revalidateCart } = useCart();
@@ -83,7 +84,7 @@ function EmptyCart() {
       </p>
       <Link
         href="/collection/new-releases"
-        className="inline-flex items-center gap-3 px-8 py-3 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 transition-all"
+        className="inline-flex items-center gap-3 px-8 py-3 rounded-full bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 transition-all"
       >
         <span className="material-symbols-outlined text-[16px]">storefront</span>
         Browse Products
@@ -283,7 +284,7 @@ function OrderSummary({ total, count }: { total: number; count: number }) {
               Shipping{shipping.place && <span className="text-accent/30"> · J&amp;T</span>}
             </span>
             {shipping.quote.loading ? (
-              <span className="material-symbols-outlined animate-spin text-[14px] text-accent/40">progress_activity</span>
+              <Skeleton className="h-4 w-14" />
             ) : fee != null ? (
               <span className="font-mono text-[12px] text-fg">₱{fee.toLocaleString()}</span>
             ) : (
@@ -316,7 +317,7 @@ function OrderSummary({ total, count }: { total: number; count: number }) {
       ) : (
         <Link
           href="/checkout"
-          className="flex items-center justify-center gap-3 w-full py-4 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 active:scale-[0.98] transition-all"
+          className="flex items-center justify-center gap-3 w-full py-4 rounded-full bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 active:scale-[0.98] transition-all"
         >
           <span className="material-symbols-outlined text-[16px]">lock</span>
           Proceed to Checkout

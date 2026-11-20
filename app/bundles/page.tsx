@@ -28,7 +28,7 @@ export default async function BundlesPage() {
               <p className="font-inter font-bold text-[20px] text-fg/60 mb-8 uppercase">No bundles right now</p>
               <Link
                 href="/collection/new-releases"
-                className="inline-flex items-center gap-3 px-8 py-3 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 transition-all"
+                className="inline-flex items-center gap-3 px-8 py-3 rounded-full bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 transition-all"
               >
                 Browse Products
               </Link>

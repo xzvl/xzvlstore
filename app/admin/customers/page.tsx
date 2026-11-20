@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type Customer = {
   id: string;
@@ -161,10 +162,7 @@ export default function CustomersPage() {
 
       {/* Table */}
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading…
-        </div>
+        <SkeletonRows />
       ) : filtered.length === 0 ? (
         <div className="bg-panel border border-line/20 p-12 text-center rounded-lg">
           <span className="material-symbols-outlined text-[32px] text-accent/40 block mb-3">group</span>

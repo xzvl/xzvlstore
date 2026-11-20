@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Order, OrderStatus } from "@/lib/supabase";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type LedgerEntry = {
   id: string;
@@ -443,10 +444,7 @@ export default function LedgerPage() {
 
       {/* Table */}
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading…
-        </div>
+        <SkeletonRows />
       ) : filtered.length === 0 ? (
         <div className="bg-panel border border-line/20 p-12 text-center rounded-lg">
           <span className="material-symbols-outlined text-[32px] text-accent/40 block mb-3">account_balance_wallet</span>

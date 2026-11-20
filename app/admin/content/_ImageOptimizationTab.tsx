@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { CARD, CARD_TITLE } from "@/components/admin/formKit";
 import { sizedImageUrl } from "@/lib/image-sizes";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type ImageRow = {
   base: string;
@@ -195,10 +196,7 @@ export default function ImageOptimizationTab() {
 
   if (!rows) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading images…
-      </div>
+      <SkeletonRows />
     );
   }
 

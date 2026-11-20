@@ -6,6 +6,7 @@ import type { DbProduct, Taxonomy } from "@/lib/supabase";
 import type { SiteContent } from "@/lib/site-content";
 import { DEFAULT_CATEGORY_ICON } from "@/lib/site-content";
 import { sizedImageUrl } from "@/lib/image-sizes";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type CartLine = { product: DbProduct; qty: number };
 type CategoryNavOption = Taxonomy & { icon: string };
@@ -187,10 +188,7 @@ export default function AdminPosPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-10">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 

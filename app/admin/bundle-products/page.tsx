@@ -8,6 +8,7 @@ import { BUNDLE_BLOCKED_REASON, blocksBundle, percentOff } from "@/lib/bundle-ty
 import { reorderVisible } from "@/lib/reorder";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import { TogglePill } from "../products/_form";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
 
@@ -345,10 +346,7 @@ export default function AdminBundlesPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-10">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading bundles…
-        </div>
+        <SkeletonRows />
       ) : loadError ? (
         <div className="text-center py-12 tabular-nums text-[12px] text-red-400">
           {loadError}

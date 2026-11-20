@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { POUCH_LABEL, type Area, type DeliveryMethod, type ShippingQuote } from "@/lib/shipping";
+import { Skeleton } from "@/components/Skeleton";
 
 // ─── Data hooks ───────────────────────────────────────────────────────────────
 
@@ -379,7 +380,7 @@ export function ShippingSummaryRow({
 }) {
   const right =
     delivery === "pickup" ? <span className="font-mono text-[12px] text-green-400">Free (Pickup)</span>
-    : quote.loading ? <span className="material-symbols-outlined animate-spin text-[14px] text-accent/40">progress_activity</span>
+    : quote.loading ? <Skeleton className="h-4 w-14" />
     : quote.quote ? <span className="font-mono text-[12px] text-fg">₱{quote.quote.fee.toLocaleString()}</span>
     : <span className="font-mono text-[11px] text-accent/40 italic">{hasCity ? "TBA" : "Select city"}</span>;
 

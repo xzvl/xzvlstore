@@ -9,6 +9,7 @@ import { ProvinceCityNameFields, matchArea, useAreas, useShippingQuote } from "@
 import { POUCH_LABEL } from "@/lib/shipping";
 import { withHttps } from "@/lib/url";
 import { verifyPayment, verificationNote, type PaymentExtraction } from "@/lib/payment-proof";
+import { SkeletonRows } from "@/components/Skeleton";
 
 // /admin/orders keeps its filters here so the form can send you back to them.
 export const ORDERS_FILTER_KEY = "admin-orders-filter";
@@ -680,10 +681,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 

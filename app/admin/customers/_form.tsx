@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ProvinceCityNameFields } from "@/components/AreaFields";
 import type { Order } from "@/lib/supabase";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor"), { ssr: false });
 
@@ -194,10 +195,7 @@ export default function CustomerForm({ customerId }: { customerId?: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 
@@ -450,10 +448,7 @@ function CustomerOrders({ customerId }: { customerId: string }) {
       {error ? (
         <p className="tabular-nums text-[11px] text-red-400">{error}</p>
       ) : !orders ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-4">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading…
-        </div>
+        <SkeletonRows />
       ) : orders.length === 0 ? (
         <p className="tabular-nums text-[12px] text-accent/50 py-4 text-center">No orders yet.</p>
       ) : (

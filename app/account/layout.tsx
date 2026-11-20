@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import ForceThemeMode from "@/components/admin/ForceThemeMode";
 import AccountProvider from "@/components/account/AccountProvider";
-import { getSiteContent } from "@/lib/get-site-content";
 
 export const metadata: Metadata = { title: "My Account" };
 
-// Same ERP palette as /admin: the default mode from /admin/content → Colors.
-export default async function Layout({ children }: { children: React.ReactNode }) {
-  const { colors } = await getSiteContent();
+// Uses the storefront theme (rounded cards, pill buttons, display headings)
+// so /account matches the rest of the shop.
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="erp-theme bg-deep text-fg">
-      <ForceThemeMode mode={colors.defaultMode} />
+    <div className="bg-canvas text-fg">
       <AccountProvider>{children}</AccountProvider>
     </div>
   );

@@ -9,6 +9,7 @@ import { reorderVisible } from "@/lib/reorder";
 import { TogglePill } from "./_form";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import type { ListCounts } from "@/app/api/admin/products/list-counts/route";
+import { SkeletonRows } from "@/components/Skeleton";
 
 type SortKey = "name" | "sku" | "stock" | "brand" | "favorites" | "waitlist";
 
@@ -759,10 +760,7 @@ function AdminProductsPageInner() {
 
       {/* Product list */}
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-10">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading products…
-        </div>
+        <SkeletonRows />
       ) : displayed.length === 0 ? (
         <div className="text-center py-12 tabular-nums text-[12px] text-accent/50">
           {isFiltered ? "No products match the current filters." : "No products yet."}
@@ -1073,10 +1071,7 @@ function AdminProductsPageInner() {
 export default function AdminProductsPage() {
   return (
     <Suspense fallback={
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-10">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading products…
-      </div>
+      <SkeletonRows />
     }>
       <AdminProductsPageInner />
     </Suspense>

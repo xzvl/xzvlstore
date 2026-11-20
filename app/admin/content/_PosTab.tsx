@@ -8,6 +8,7 @@ import { useSectionEditor } from "@/components/admin/useSectionEditor";
 import { CARD, CARD_TITLE, INPUT, LABEL } from "@/components/admin/formKit";
 import ListEditor from "@/components/admin/ListEditor";
 import SaveBar from "@/components/admin/SaveBar";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const SELECT =
   "w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors focus:ring-2 focus:ring-primary/20";
@@ -42,10 +43,7 @@ export default function PosTab({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 

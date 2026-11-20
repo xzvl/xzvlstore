@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Taxonomy, TaxonomyType } from "@/lib/supabase";
+import { SkeletonRows } from "@/components/Skeleton";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -150,10 +151,7 @@ export default function AdminTaxonomyPage() {
 
       {/* Table */}
       {loading ? (
-        <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-10">
-          <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-          Loading…
-        </div>
+        <SkeletonRows />
       ) : items.length === 0 ? (
         <div className="text-center py-12 tabular-nums text-[12px] text-accent/50">
           No {activeTab.label.toLowerCase()} yet. Add one above.

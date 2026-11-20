@@ -9,6 +9,7 @@ import type { DbProduct, Taxonomy } from "@/lib/supabase";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import MediaLibraryModal from "@/components/admin/MediaLibraryModal";
 import { POUCH_LABEL, POUCH_SIZES, type PouchSize } from "@/lib/shipping";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor"), { ssr: false });
 
@@ -433,10 +434,7 @@ export default function ProductForm({ productId }: { productId?: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 

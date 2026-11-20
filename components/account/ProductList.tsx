@@ -36,7 +36,7 @@ export default function ProductList({
         <div className="text-center py-14 px-4">
           <span className="material-symbols-outlined text-[32px] text-accent/40">{emptyIcon}</span>
           <p className="text-[13px] text-accent/70 mt-2">{emptyText}</p>
-          <Link href="/collection/all" className="inline-block mt-3 text-[13px] text-primary hover:underline underline-offset-2">
+          <Link href="/collection/all" className="inline-flex mt-4 rounded-full bg-primary text-white px-5 py-2.5 text-[13px] font-semibold">
             Browse products
           </Link>
         </div>
@@ -68,7 +68,7 @@ export default function ProductList({
                 <button
                   type="button"
                   onClick={() => onRemove(p.id)}
-                  className="flex-shrink-0 text-[12px] text-accent/70 hover:text-red-400 transition-colors flex items-center gap-1 px-2 py-1 border border-line/40"
+                  className="flex-shrink-0 text-[12px] text-accent/70 hover:text-red-400 transition-colors flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-fg/[0.07] font-semibold"
                 >
                   <span className="material-symbols-outlined text-[15px]">close</span>
                   <span className="hidden sm:inline">{removeLabel}</span>

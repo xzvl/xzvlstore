@@ -46,7 +46,7 @@ export default function NotFound() {
             <div className="flex flex-col sm:flex-row gap-3">
               <Link
                 href="/"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white font-mono text-[10px] tracking-widest uppercase hover:brightness-110 active:scale-95 transition-all"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-primary text-white font-mono text-[10px] tracking-widest uppercase hover:brightness-110 active:scale-95 transition-all"
               >
                 <span className="material-symbols-outlined text-[16px]">home</span>
                 Back to Home

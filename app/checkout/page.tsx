@@ -71,10 +71,10 @@ const EMPTY_ADDRESS: AddressForm = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const inputClass = (err = false) =>
-  `w-full bg-panel border ${err ? "border-primary" : "border-line"} text-fg font-mono text-[13px] px-4 py-3 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/25`;
+  `w-full bg-panel border ${err ? "border-primary" : "border-line/40"} text-fg text-[14px] px-4 py-3 rounded-ctl focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 transition-all placeholder:text-fg/30`;
 
 const labelClass =
-  "block font-mono text-[11px] tracking-[0.15em] uppercase text-accent/60 mb-2";
+  "block text-[13px] font-medium text-fg/70 mb-2";
 
 const validatePhone = (v: string) => {
   if (!v) return "Phone is required.";
@@ -135,7 +135,7 @@ function AddressFields({
           className={inputClass(!!errors.address_1)}
         />
         {errors.address_1 && (
-          <p className="font-mono text-[10px] text-primary mt-1">{errors.address_1}</p>
+          <p className="text-[10px] text-primary mt-1">{errors.address_1}</p>
         )}
       </div>
       <div className="sm:col-span-2">
@@ -170,7 +170,7 @@ function AddressFields({
           className={inputClass(!!errors.postcode)}
         />
         {errors.postcode && (
-          <p className="font-mono text-[10px] text-primary mt-1">{errors.postcode}</p>
+          <p className="text-[10px] text-primary mt-1">{errors.postcode}</p>
         )}
       </div>
       <div>
@@ -453,24 +453,24 @@ export default function CheckoutPage() {
             <span className="material-symbols-outlined text-[64px] text-primary mb-6 block">
               check_circle
             </span>
-            <p className="font-mono text-[10px] tracking-[0.3em] uppercase text-primary mb-3">
+            <p className="text-[13px] font-semibold text-primary mb-3">
               Order Received
             </p>
-            <h1 className="font-inter font-black text-[32px] uppercase text-fg mb-4">
+            <h1 className="font-display font-extrabold text-[36px] text-fg mb-4">
               Thank You!
             </h1>
             {orderNumber && (
-              <p className="font-mono text-[13px] text-accent/60 mb-2">
+              <p className="text-[13px] text-accent/60 mb-2">
                 Order #{String(orderNumber).padStart(5, "0")}
               </p>
             )}
             {paymentVerified ? (
-              <p className="font-mono text-[12px] text-accent/50 leading-relaxed mb-8">
+              <p className="text-[13px] text-fg/50 leading-relaxed mb-8">
                 <span className="text-green-400">Payment verified — your order is confirmed.</span>{" "}
                 We&apos;ll reach out via email or phone about shipping.
               </p>
             ) : (
-              <p className="font-mono text-[12px] text-accent/50 leading-relaxed mb-8">
+              <p className="text-[13px] text-fg/50 leading-relaxed mb-8">
                 Your order has been placed and is <span className="text-orange-400">pending</span> while we
                 review your proof of payment. We&apos;ll reach out via email or phone once it&apos;s confirmed.
               </p>
@@ -478,14 +478,14 @@ export default function CheckoutPage() {
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Link
                 href="/"
-                className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 transition-all"
+                className="inline-flex items-center justify-center gap-3 px-8 py-3.5 rounded-full bg-primary text-white text-[14px] font-semibold hover:brightness-110 transition-all"
               >
                 Back to Store
               </Link>
               {userEmail && (
                 <Link
                   href="/account"
-                  className="inline-flex items-center gap-3 px-8 py-4 border border-line text-accent/60 font-mono text-[11px] tracking-[0.2em] uppercase hover:border-primary hover:text-primary transition-all rounded-2xl"
+                  className="inline-flex items-center justify-center gap-3 px-8 py-3.5 border border-line/50 text-fg/70 text-[14px] font-semibold hover:border-primary hover:text-primary transition-all rounded-card"
                 >
                   View Orders
                 </Link>
@@ -506,12 +506,12 @@ export default function CheckoutPage() {
         <Header />
         <main className="bg-canvas min-h-screen flex items-center justify-center px-4">
           <div className="text-center">
-            <p className="font-inter font-bold text-[20px] text-fg/60 uppercase mb-4">
+            <p className="font-display font-bold text-[24px] text-fg/70 mb-4">
               Your cart is empty
             </p>
             <Link
               href="/collection/new-releases"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white font-mono text-[11px] tracking-widest uppercase hover:brightness-110 transition-all"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-primary text-white text-[13px] font-semibold hover:brightness-110 transition-all"
             >
               Browse Products
             </Link>
@@ -539,7 +539,7 @@ export default function CheckoutPage() {
       role="switch"
       aria-checked={saveToProfile}
       onClick={() => setSaveToProfile((v) => !v)}
-      className="flex items-center gap-2 font-mono text-[11px] tracking-wide text-accent/60 hover:text-primary transition-colors"
+      className="flex items-center gap-2 text-[13px] text-fg/60 hover:text-primary transition-colors"
     >
       <div className={`w-8 h-4 rounded-full border transition-colors relative ${saveToProfile ? "bg-primary/20 border-primary" : "bg-panel border-line"}`}>
         <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all ${saveToProfile ? "left-4 bg-primary" : "left-0.5 bg-line"}`} />
@@ -556,10 +556,10 @@ export default function CheckoutPage() {
 
           {/* Title */}
           <div className="mb-8">
-            <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">
-              // Checkout
+            <p className="text-[13px] font-semibold text-primary mb-1.5">
+              Checkout
             </p>
-            <h1 className="font-inter font-black text-[32px] md:text-[40px] uppercase leading-none text-fg">
+            <h1 className="font-display font-extrabold text-[32px] md:text-[44px] leading-none text-fg">
               Complete Your Order
             </h1>
           </div>
@@ -568,17 +568,17 @@ export default function CheckoutPage() {
 
           {/* Auth banner */}
           {!userEmail ? (
-            <div className="mb-8 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl">
+            <div className="mb-8 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-card">
               <div className="flex items-start gap-3">
                 <span className="material-symbols-outlined text-primary text-[22px] flex-shrink-0 mt-0.5">account_circle</span>
                 <div>
-                  <p className="font-mono text-[12px] text-fg tracking-wide mb-1">Have an account?</p>
+                  <p className="text-[14px] font-semibold text-fg mb-1">Have an account?</p>
                   <div className="flex flex-col gap-1">
-                    <p className="font-mono text-[10px] text-accent/50 flex items-center gap-1.5">
+                    <p className="text-[12px] text-fg/50 flex items-center gap-1.5">
                       <span className="material-symbols-outlined text-[11px] text-primary/60">receipt_long</span>
                       Track your orders in one place
                     </p>
-                    <p className="font-mono text-[10px] text-accent/50 flex items-center gap-1.5">
+                    <p className="text-[12px] text-fg/50 flex items-center gap-1.5">
                       <span className="material-symbols-outlined text-[11px] text-primary/60">edit_note</span>
                       Auto-fill this form from your saved info
                     </p>
@@ -588,32 +588,32 @@ export default function CheckoutPage() {
               <div className="flex items-center gap-3 flex-shrink-0">
                 <Link
                   href="/auth/login?redirect=/checkout"
-                  className="px-4 py-2 border border-primary text-primary font-mono text-[11px] tracking-widest uppercase hover:bg-primary/10 transition-colors rounded-2xl"
+                  className="px-5 py-2.5 border border-primary text-primary text-[13px] font-semibold hover:bg-primary/10 transition-colors rounded-full"
                 >
                   Sign In
                 </Link>
                 <Link
                   href="/auth/signup?redirect=/checkout"
-                  className="font-mono text-[11px] text-accent/50 hover:text-primary transition-colors"
+                  className="text-[13px] text-fg/50 hover:text-primary transition-colors"
                 >
                   Create Account
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="mb-8 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4 rounded-2xl">
+            <div className="mb-8 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4 rounded-card">
               <div className="flex items-center gap-3">
                 <span className={`material-symbols-outlined text-[18px] ${autoFilled ? "text-green-400" : "text-primary"}`}>
                   {autoFilled ? "check_circle" : "account_circle"}
                 </span>
                 <div>
-                  <p className="font-mono text-[11px] text-fg">
+                  <p className="text-[11px] text-fg">
                     {autoFilled ? "Form auto-filled from your account" : "Signed in"}
                   </p>
-                  <p className="font-mono text-[10px] text-accent/40 mt-0.5">{userEmail}</p>
+                  <p className="text-[12px] text-fg/40 mt-0.5">{userEmail}</p>
                 </div>
               </div>
-              <Link href="/account" className="font-mono text-[10px] text-accent/40 hover:text-primary transition-colors flex items-center gap-1">
+              <Link href="/account" className="text-[12px] text-fg/40 hover:text-primary transition-colors flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">open_in_new</span>
                 My Account
               </Link>
@@ -627,9 +627,9 @@ export default function CheckoutPage() {
               <div className="lg:col-span-2 space-y-6">
 
                 {/* Contact */}
-                <div className="border border-line/25 p-6 rounded-2xl">
-                  <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
-                    <span className="font-mono text-primary text-[10px]">01 /</span>
+                <div className="bg-panel ring-1 ring-line/20 p-5 md:p-7 rounded-card">
+                  <h2 className="font-display font-bold text-[20px] text-fg mb-5 flex items-center gap-3">
+                    <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-[12px] font-semibold">01</span>
                     Contact Information
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -644,7 +644,7 @@ export default function CheckoutPage() {
                         className={inputClass(!!errors.name)}
                       />
                       {errors.name && (
-                        <p className="font-mono text-[10px] text-primary mt-1">{errors.name}</p>
+                        <p className="text-[10px] text-primary mt-1">{errors.name}</p>
                       )}
                     </div>
                     <div>
@@ -659,7 +659,7 @@ export default function CheckoutPage() {
                         className={inputClass(!!errors.email)}
                       />
                       {errors.email && (
-                        <p className="font-mono text-[10px] text-primary mt-1">{errors.email}</p>
+                        <p className="text-[10px] text-primary mt-1">{errors.email}</p>
                       )}
                     </div>
                     <div>
@@ -674,7 +674,7 @@ export default function CheckoutPage() {
                         className={inputClass(!!errors.phone)}
                       />
                       {errors.phone && (
-                        <p className="font-mono text-[10px] text-primary mt-1">{errors.phone}</p>
+                        <p className="text-[10px] text-primary mt-1">{errors.phone}</p>
                       )}
                     </div>
                     <div className="sm:col-span-2">
@@ -689,16 +689,16 @@ export default function CheckoutPage() {
                         className={inputClass(!!errors.facebook)}
                       />
                       {errors.facebook && (
-                        <p className="font-mono text-[10px] text-primary mt-1">{errors.facebook}</p>
+                        <p className="text-[10px] text-primary mt-1">{errors.facebook}</p>
                       )}
                     </div>
                   </div>
                 </div>
 
                 {/* Billing address */}
-                <div className="border border-line/25 p-6 rounded-2xl">
-                  <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
-                    <span className="font-mono text-primary text-[10px]">02 /</span>
+                <div className="bg-panel ring-1 ring-line/20 p-5 md:p-7 rounded-card">
+                  <h2 className="font-display font-bold text-[20px] text-fg mb-5 flex items-center gap-3">
+                    <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-[12px] font-semibold">02</span>
                     Billing Address
                   </h2>
                   <AddressFields
@@ -713,9 +713,9 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Shipping address */}
-                <div className="border border-line/25 p-6 rounded-2xl">
-                  <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
-                    <span className="font-mono text-primary text-[10px]">03 /</span>
+                <div className="bg-panel ring-1 ring-line/20 p-5 md:p-7 rounded-card">
+                  <h2 className="font-display font-bold text-[20px] text-fg mb-5 flex items-center gap-3">
+                    <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-[12px] font-semibold">03</span>
                     Shipping Address
                   </h2>
 
@@ -729,7 +729,7 @@ export default function CheckoutPage() {
                         key={m.key}
                         type="button"
                         onClick={() => setField("delivery", m.key)}
-                        className={`flex items-center gap-3 py-3 px-4 border text-left transition-all ${
+                        className={`flex items-center gap-3 py-3.5 px-4 border rounded-ctl text-left transition-all ${
                           form.delivery === m.key
                             ? "border-primary bg-primary/5"
                             : "border-line/40 hover:border-line"
@@ -739,10 +739,10 @@ export default function CheckoutPage() {
                           {m.icon}
                         </span>
                         <span>
-                          <span className={`block font-mono text-[12px] tracking-wide ${form.delivery === m.key ? "text-primary" : "text-fg/70"}`}>
+                          <span className={`block text-[14px] font-semibold ${form.delivery === m.key ? "text-primary" : "text-fg/70"}`}>
                             {DELIVERY_METHODS[m.key]}
                           </span>
-                          <span className="block font-mono text-[10px] text-accent/40 mt-0.5">{m.hint}</span>
+                          <span className="block text-[12px] text-fg/40 mt-0.5">{m.hint}</span>
                         </span>
                       </button>
                     ))}
@@ -762,9 +762,9 @@ export default function CheckoutPage() {
                           className={inputClass(!!errors.receiver_name)}
                         />
                         {errors.receiver_name ? (
-                          <p className="font-mono text-[10px] text-primary mt-1">{errors.receiver_name}</p>
+                          <p className="text-[10px] text-primary mt-1">{errors.receiver_name}</p>
                         ) : (
-                          <p className="font-mono text-[10px] text-accent/40 mt-1">Leave blank to use your full name.</p>
+                          <p className="text-[12px] text-fg/40 mt-1">Leave blank to use your full name.</p>
                         )}
                       </div>
 
@@ -772,7 +772,7 @@ export default function CheckoutPage() {
                       <button
                         type="button"
                         onClick={() => setField("ship_to_different", !form.ship_to_different)}
-                        className="flex items-center gap-2 font-mono text-[11px] tracking-wide text-accent/60 hover:text-primary transition-colors"
+                        className="flex items-center gap-2 text-[13px] text-fg/60 hover:text-primary transition-colors"
                       >
                         <div className={`w-8 h-4 rounded-full border transition-colors relative ${form.ship_to_different ? "bg-primary/20 border-primary" : "bg-panel border-line"}`}>
                           <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all ${form.ship_to_different ? "left-4 bg-primary" : "left-0.5 bg-line"}`} />
@@ -793,18 +793,18 @@ export default function CheckoutPage() {
                           }}
                         />
                       ) : (
-                        <div className="flex items-center gap-3 py-3 px-4 bg-panel border border-line/20 rounded-2xl">
+                        <div className="flex items-center gap-3 py-3 px-4 bg-panel border border-line/20 rounded-card">
                           <span className="material-symbols-outlined text-[16px] text-primary/60">check_circle</span>
-                          <p className="font-mono text-[11px] text-accent/50">
+                          <p className="text-[13px] text-fg/50">
                             Same as billing address
                           </p>
                         </div>
                       )}
                     </div>
                   ) : (
-                    <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/20 rounded-2xl">
+                    <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/20 rounded-card">
                       <span className="material-symbols-outlined text-[16px] text-primary/60 mt-0.5">storefront</span>
-                      <p className="font-mono text-[11px] text-accent/60 leading-relaxed whitespace-pre-line">
+                      <p className="text-[13px] text-fg/60 leading-relaxed whitespace-pre-line">
                         {shippingContent.pickupNote || "We'll message you with the pickup details."}
                       </p>
                     </div>
@@ -813,9 +813,9 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Payment method */}
-                <div className="border border-line/25 p-6 rounded-2xl">
-                  <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
-                    <span className="font-mono text-primary text-[10px]">04 /</span>
+                <div className="bg-panel ring-1 ring-line/20 p-5 md:p-7 rounded-card">
+                  <h2 className="font-display font-bold text-[20px] text-fg mb-5 flex items-center gap-3">
+                    <span className="grid place-items-center w-7 h-7 rounded-full bg-primary/15 text-primary text-[12px] font-semibold">04</span>
                     Payment Method
                   </h2>
                   {configuredMethods.length > 0 ? (
@@ -833,7 +833,7 @@ export default function CheckoutPage() {
                             key={pm.value}
                             type="button"
                             onClick={() => setField("payment_method", pm.value)}
-                            className={`py-3 px-4 border font-mono text-[12px] tracking-wide text-left transition-all ${
+                            className={`py-3.5 px-4 border rounded-ctl text-[13px] font-medium text-left transition-all ${
                               form.payment_method === pm.value
                                 ? "border-primary text-primary bg-primary/5"
                                 : "border-line/40 text-fg/50 hover:border-line"
@@ -858,11 +858,11 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Confirmation screenshot notice */}
-                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3 rounded-2xl">
+                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3 rounded-card">
                   <span className="material-symbols-outlined text-[18px] text-orange-400/70 flex-shrink-0 mt-0.5">photo_camera</span>
                   <div className="space-y-1">
-                    <p className="font-mono text-[11px] tracking-widest uppercase text-orange-400/70">Important</p>
-                    <p className="font-mono text-[12px] text-accent/50 leading-relaxed">
+                    <p className="text-[13px] font-semibold text-orange-400/70">Important</p>
+                    <p className="text-[13px] text-fg/50 leading-relaxed">
                       After submitting, please take a{" "}
                       <span className="text-fg/80">screenshot of the confirmation/thank you message</span>{" "}
                       and send it to our official Facebook page{" "}
@@ -880,7 +880,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {submitError && (
-                  <p className="font-mono text-[12px] text-primary border border-primary/30 p-3 flex items-center gap-2 rounded-2xl">
+                  <p className="text-[12px] text-primary border border-primary/30 bg-primary/5 p-4 flex items-center gap-2 rounded-card">
                     <span className="material-symbols-outlined text-[14px]">error</span>
                     {submitError}
                   </p>
@@ -889,15 +889,15 @@ export default function CheckoutPage() {
 
               {/* ── Right: order summary ── */}
               <div>
-                <div className="sticky top-20 bg-panel border border-line/25 p-5 space-y-4 rounded-2xl">
-                  <h2 className="font-inter font-bold text-[14px] uppercase text-fg">
+                <div className="sticky top-24 bg-panel ring-1 ring-line/20 p-5 md:p-6 space-y-4 rounded-card">
+                  <h2 className="font-display font-bold text-[20px] text-fg">
                     Order Summary
                   </h2>
 
                   <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
                     {items.map((item) => (
                       <div key={item.id} className="flex items-center gap-3">
-                        <div className="w-12 h-12 shrink-0 bg-canvas border border-line/20 relative overflow-hidden rounded-2xl">
+                        <div className="w-14 h-14 shrink-0 bg-canvas ring-1 ring-line/20 relative overflow-hidden rounded-xl">
                           <Image
                             src={item.image}
                             alt={item.name}
@@ -910,7 +910,7 @@ export default function CheckoutPage() {
                           <p className="font-inter text-[11px] text-fg leading-snug line-clamp-1">
                             {item.name}
                           </p>
-                          <p className="font-mono text-[10px] text-accent/40 mt-0.5">
+                          <p className="text-[12px] text-fg/40 mt-0.5">
                             × {item.qty}
                             {item.bundle && (
                               <span className="ml-1.5">· Bundle of {item.bundle.items.reduce((s, b) => s + b.qty, 0)}</span>
@@ -918,11 +918,11 @@ export default function CheckoutPage() {
                           </p>
                         </div>
                         <div className="shrink-0 text-right leading-tight">
-                          <span className="font-mono text-[12px] text-fg">
+                          <span className="text-[12px] text-fg">
                             ₱{((item.sale_price ?? item.price) * item.qty).toLocaleString()}
                           </span>
                           {item.bundle && item.sale_price != null && item.sale_price < item.price && (
-                            <p className="font-mono text-[10px] text-fg/30 line-through">
+                            <p className="text-[10px] text-fg/30 line-through">
                               ₱{(item.price * item.qty).toLocaleString()}
                             </p>
                           )}
@@ -934,8 +934,8 @@ export default function CheckoutPage() {
                   <div className="h-px bg-line/30" />
 
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[12px] text-accent/50">Subtotal</span>
-                    <span className="font-mono text-[12px] text-fg">₱{total.toLocaleString()}</span>
+                    <span className="text-[13px] text-fg/50">Subtotal</span>
+                    <span className="text-[12px] text-fg">₱{total.toLocaleString()}</span>
                   </div>
 
                   <ShippingSummaryRow
@@ -945,8 +945,8 @@ export default function CheckoutPage() {
                   />
 
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[12px] uppercase text-fg">{shippingFee == null ? "Est. Total" : "Total"}</span>
-                    <span className="font-inter font-black text-[20px] text-primary">
+                    <span className="text-[14px] font-semibold text-fg">{shippingFee == null ? "Est. Total" : "Total"}</span>
+                    <span className="font-display font-extrabold text-[24px] text-primary">
                       ₱{grandTotal.toLocaleString()}
                     </span>
                   </div>
@@ -954,7 +954,7 @@ export default function CheckoutPage() {
                   <button
                     type="submit"
                     disabled={submitting || isBlocked}
-                    className="flex items-center justify-center gap-2 w-full py-4 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="flex items-center justify-center gap-2 w-full py-4 rounded-full bg-primary text-white text-[15px] font-semibold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {submitting ? (
                       <>
@@ -973,7 +973,7 @@ export default function CheckoutPage() {
 
                   <Link
                     href="/cart"
-                    className="flex items-center justify-center w-full py-2.5 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/30 hover:text-primary hover:border-primary transition-all rounded-2xl"
+                    className="flex items-center justify-center w-full py-3 border border-line/40 text-[13px] font-semibold text-fg/30 hover:text-primary hover:border-primary transition-all rounded-card"
                   >
                     ← Back to Cart
                   </Link>

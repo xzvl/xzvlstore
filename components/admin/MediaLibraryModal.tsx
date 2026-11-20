@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { sizedImageUrl } from "@/lib/image-sizes";
+import { SkeletonGrid } from "@/components/Skeleton";
 
 type MediaRow = { base: string; originalUrl: string | null };
 
@@ -124,10 +125,7 @@ export default function MediaLibraryModal({
           {loadError ? (
             <p className="tabular-nums text-[12px] text-red-400 py-8 text-center">Failed to load the media library.</p>
           ) : !rows ? (
-            <div className="flex items-center justify-center gap-2 tabular-nums text-[12px] text-accent/60 py-12">
-              <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-              Loading…
-            </div>
+            <SkeletonGrid />
           ) : rows.length === 0 ? (
             <p className="tabular-nums text-[12px] text-accent/50 py-12 text-center">No images yet — upload one above.</p>
           ) : (

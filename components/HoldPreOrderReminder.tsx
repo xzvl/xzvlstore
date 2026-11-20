@@ -155,7 +155,7 @@ export default function HoldPreOrderReminder() {
             href={FACEBOOK_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 bg-primary text-white font-mono text-[11px] tracking-widest uppercase hover:brightness-110 transition-all"
+            className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-primary text-white font-mono text-[11px] tracking-widest uppercase hover:brightness-110 transition-all"
           >
             <span className="material-symbols-outlined text-[16px]">send</span>
             Message Us on Facebook

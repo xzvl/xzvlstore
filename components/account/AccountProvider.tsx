@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import type { Order } from "@/lib/supabase";
 import type { ListedProduct } from "@/lib/account-list";
 import { CARD, PRIMARY_BTN } from "./ui";
+import { AccountSkeleton } from "@/components/Skeleton";
 
 export type Profile = {
   first_name: string; last_name: string; email: string; facebook_url: string;
@@ -200,9 +201,7 @@ export default function AccountProvider({ children }: { children: React.ReactNod
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-deep flex items-center justify-center">
-        <span className="material-symbols-outlined animate-spin text-primary text-[24px]">progress_activity</span>
-      </div>
+      <AccountSkeleton />
     );
   }
 
@@ -227,23 +226,23 @@ export default function AccountProvider({ children }: { children: React.ReactNod
         emailVerified, signOut,
       }}
     >
-      <div className="min-h-screen bg-deep flex flex-col">
+      <div className="min-h-screen bg-canvas flex flex-col">
         <Header />
 
-        <div className="flex-1 max-w-6xl mx-auto w-full px-4 md:px-6 py-6 md:py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 items-start">
-            {/* Sidebar */}
-            <aside className={`${CARD} lg:sticky lg:top-24 overflow-hidden`}>
-              <div className="flex items-center gap-3 px-4 py-4 border-b border-line/20">
-                <span className="w-10 h-10 rounded-full bg-primary/15 text-primary flex items-center justify-center text-[14px] font-semibold flex-shrink-0">
+        <div className="flex-1 max-w-[1240px] mx-auto w-full px-4 md:px-8 py-6 md:py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 lg:gap-8 items-start">
+            {/* Mobile / tablet menu */}
+            <div className="lg:hidden space-y-3">
+              <div className={`${CARD} flex items-center gap-3 px-4 py-3.5`}>
+                <span className="w-12 h-12 rounded-full bg-primary text-white flex items-center justify-center text-[15px] font-bold flex-shrink-0">
                   {initials}
                 </span>
                 <div className="min-w-0 leading-tight">
-                  <p className="text-[14px] font-semibold text-fg truncate">{fullName || "My Account"}</p>
-                  <p className="text-[12px] text-accent/60 truncate">{profile.email}</p>
+                  <p className="text-[15px] font-semibold text-fg truncate">{fullName || "My Account"}</p>
+                  <p className="text-[12px] text-fg/50 truncate">{profile.email}</p>
                 </div>
               </div>
-              <nav className="flex lg:flex-col gap-0.5 p-2 overflow-x-auto scrollbar-none">
+              <nav aria-label="Account" className="grid grid-cols-4 sm:grid-cols-8 gap-2">
                 {NAV.map((n) => {
                   const isActive = n.href === active.href;
                   const count = badge(n.href);
@@ -252,24 +251,67 @@ export default function AccountProvider({ children }: { children: React.ReactNod
                       key={n.href}
                       href={n.href}
                       aria-current={isActive ? "page" : undefined}
-                      className={`relative flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors whitespace-nowrap flex-shrink-0 ${
-                        isActive ? "bg-primary/10 text-fg font-medium" : "text-accent/80 hover:text-fg hover:bg-fg/[0.04]"
+                      className={`relative flex flex-col items-center justify-center gap-1.5 rounded-card px-1 py-3 text-[11px] font-medium transition-all active:scale-95 ${
+                        isActive ? "bg-primary text-white shadow-[0_10px_24px_-12px_rgb(var(--c-primary)/0.9)]" : "bg-panel ring-1 ring-line/20 text-fg/70 hover:text-fg"
                       }`}
                     >
-                      {isActive && <span className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary" />}
-                      <span className={`material-symbols-outlined text-[18px] ${isActive ? "text-primary" : "text-accent/60"}`}>{n.icon}</span>
+                      <span className="material-symbols-outlined text-[22px]">{n.icon}</span>
                       {n.label}
                       {count > 0 && (
-                        <span className="ml-auto pl-2 text-[11px] text-accent/60 tabular-nums">{count}</span>
+                        <span className={`absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] font-semibold tabular-nums ${isActive ? "bg-white text-primary" : "bg-primary/15 text-primary"}`}>
+                          {count}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+                <button
+                  onClick={signOut}
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-card px-1 py-3 text-[11px] font-medium bg-panel ring-1 ring-line/20 text-fg/70 hover:text-red-400 transition-all active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[22px]">logout</span>
+                  Sign out
+                </button>
+              </nav>
+            </div>
+
+            {/* Sidebar (desktop) */}
+            <aside className={`${CARD} hidden lg:block lg:sticky lg:top-24 overflow-hidden p-1`}>
+              <div className="flex items-center gap-3 px-4 py-4 border-b border-line/15">
+                <span className="w-10 h-10 rounded-full bg-primary/15 text-primary flex items-center justify-center text-[14px] font-semibold flex-shrink-0">
+                  {initials}
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <p className="text-[14px] font-semibold text-fg truncate">{fullName || "My Account"}</p>
+                  <p className="text-[12px] text-accent/60 truncate">{profile.email}</p>
+                </div>
+              </div>
+              <nav className="flex flex-col gap-1 p-2">
+                {NAV.map((n) => {
+                  const isActive = n.href === active.href;
+                  const count = badge(n.href);
+                  return (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`relative flex items-center gap-2.5 px-4 py-2.5 rounded-full text-[14px] transition-colors whitespace-nowrap flex-shrink-0 ${
+                        isActive ? "bg-primary text-white font-semibold" : "text-accent/80 hover:text-fg hover:bg-fg/[0.04]"
+                      }`}
+                    >
+                      <span className={`material-symbols-outlined text-[18px] ${isActive ? "text-white" : "text-fg/50"}`}>{n.icon}</span>
+                      {n.label}
+                      {count > 0 && (
+                        <span className="ml-auto pl-2 text-[11px] tabular-nums opacity-70">{count}</span>
                       )}
                     </Link>
                   );
                 })}
               </nav>
-              <div className="hidden lg:block p-2 border-t border-line/20">
+              <div className="p-2 border-t border-line/20">
                 <button
                   onClick={signOut}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-accent/80 hover:text-red-400 hover:bg-red-500/[0.06] transition-colors"
+                  className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full text-[14px] text-fg/60 hover:text-red-400 hover:bg-red-500/[0.06] transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px]">logout</span>
                   Sign out
@@ -281,21 +323,14 @@ export default function AccountProvider({ children }: { children: React.ReactNod
             <main className="min-w-0 space-y-5">
               <div className="flex items-end justify-between gap-4">
                 <div>
-                  <h1 className="text-[22px] font-semibold text-fg tracking-tight">{active.label}</h1>
-                  <p className="text-[13px] text-accent/60 mt-0.5">{active.hint}</p>
+                  <h1 className="font-display text-[28px] md:text-[34px] font-extrabold text-fg leading-none">{active.label}</h1>
+                  <p className="text-[14px] text-fg/50 mt-2">{active.hint}</p>
                 </div>
-                <button
-                  onClick={signOut}
-                  className="lg:hidden text-[13px] text-accent/70 hover:text-red-400 transition-colors flex items-center gap-1 flex-shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[16px]">logout</span>
-                  Sign out
-                </button>
               </div>
 
               {/* Account blocked notice */}
               {profile.is_blocked && (
-                <div className="border border-red-500/40 bg-red-500/5 rounded-lg overflow-hidden">
+                <div className="border border-red-500/40 bg-red-500/5 rounded-card overflow-hidden">
                   <div className="flex items-center gap-3 px-5 py-4 border-b border-red-500/20 bg-red-500/10">
                     <span className="material-symbols-outlined text-red-400 text-[24px] flex-shrink-0">gpp_bad</span>
                     <div>
@@ -323,7 +358,7 @@ export default function AccountProvider({ children }: { children: React.ReactNod
 
               {/* Flaker notice */}
               {profile.is_flaker && !profile.is_blocked && (
-                <div className="border border-amber-500/40 bg-amber-500/5 rounded-lg overflow-hidden">
+                <div className="border border-amber-500/40 bg-amber-500/5 rounded-card overflow-hidden">
                   <div className="flex items-center gap-3 px-5 py-4 border-b border-amber-500/20 bg-amber-500/10">
                     <span className="material-symbols-outlined text-amber-400 text-[24px] flex-shrink-0">warning</span>
                     <div>
@@ -351,7 +386,7 @@ export default function AccountProvider({ children }: { children: React.ReactNod
 
               {/* Email verification banner */}
               {!emailVerified && (
-                <div className="flex items-start gap-3 border border-yellow-400/30 bg-yellow-400/5 rounded-lg px-4 py-3">
+                <div className="flex items-start gap-3 border border-yellow-400/30 bg-yellow-400/5 rounded-card px-4 py-3">
                   <span className="material-symbols-outlined text-yellow-400 text-[18px] flex-shrink-0 mt-0.5">mark_email_unread</span>
                   <div>
                     <p className="text-[13px] font-medium text-yellow-400">Verify your email address</p>

@@ -12,6 +12,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
+import { Skeleton } from "@/components/Skeleton";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -352,10 +353,7 @@ export default function AnalyticsPage() {
           <h1 className="font-semibold text-fg text-[22px] tracking-tight">Analytics</h1>
         </div>
         {loading && (
-          <span className="flex items-center gap-1.5 tabular-nums text-[11px] text-accent/60">
-            <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            Loading…
-          </span>
+          <Skeleton className="h-4 w-20 !rounded-full" />
         )}
       </div>
 

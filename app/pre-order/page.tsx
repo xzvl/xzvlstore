@@ -447,7 +447,7 @@ function ProductDetailModal({ product, qty, onClose }: { product: Product; qty: 
         </div>
 
         <div className="border-t border-line/30 bg-surface-container-lowest/95 backdrop-blur-sm px-6 py-4">
-          <button onClick={onClose} className="w-full px-6 py-3 bg-primary text-white font-mono text-[12px] tracking-widest uppercase hover:brightness-110 active:scale-95 transition-all">
+          <button onClick={onClose} className="w-full px-6 py-3 rounded-full bg-primary text-white font-mono text-[12px] tracking-widest uppercase hover:brightness-110 active:scale-95 transition-all">
             Close
           </button>
         </div>
@@ -801,7 +801,7 @@ export default function PreOrderPage() {
             )}
 
             <div className="flex flex-col sm:flex-row gap-3 w-full">
-              <Link href="/" className="flex-1 px-6 py-3 bg-primary text-white font-mono text-[12px] tracking-widest uppercase hover:brightness-110 transition-all text-center">
+              <Link href="/" className="flex-1 px-6 py-3 rounded-full bg-primary text-white font-mono text-[12px] tracking-widest uppercase hover:brightness-110 transition-all text-center">
                 Back to Home
               </Link>
               {userEmail && (
@@ -1131,7 +1131,7 @@ export default function PreOrderPage() {
 
           <div className="pt-2">
             <button type="submit" disabled={submitting || preOrderProducts.length === 0 || isBlocked || isFlaker}
-              className="w-full sm:w-auto px-12 py-4 bg-primary text-white font-mono text-[12px] tracking-[0.15em] uppercase hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3">
+              className="w-full sm:w-auto px-12 py-4 rounded-full bg-primary text-white font-mono text-[12px] tracking-[0.15em] uppercase hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3">
               <span className="material-symbols-outlined text-[18px]">{submitting ? "hourglass_empty" : "send"}</span>
               {submitting ? "Submitting…" : "Submit Pre-Order"}
             </button>

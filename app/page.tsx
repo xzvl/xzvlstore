@@ -146,10 +146,10 @@ function ProductGrid({ products }: { products: StoreProduct[] }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const SERIES = [
-  { slug: "bx", label: "BX Series", sub: "Basic Line", tint: "from-[#0369a1]/35", image: "/assets/bx.webp", span: "md:col-span-2 md:row-span-2" },
+  { slug: "bx", label: "BX Series", sub: "Basic Line", tint: "from-[#0369a1]/35", image: "/assets/bx.webp", span: "col-span-2 lg:row-span-2" },
   { slug: "ux", label: "UX Series", sub: "Unique Line", tint: "from-[#ca8a04]/35", image: "/assets/ux.webp", span: "" },
   { slug: "cx", label: "CX Series", sub: "Custom Line", tint: "from-primary/40", image: "/assets/cx.webp", span: "" },
-  { slug: "collabs", label: "Collabs", sub: "Special editions", tint: "from-[#7c3aed]/35", image: "/assets/collabs.webp", span: "col-span-2 md:col-span-2" },
+  { slug: "collabs", label: "Collabs", sub: "Special editions", tint: "from-[#7c3aed]/35", image: "/assets/collabs.webp", span: "col-span-2" },
 ];
 
 const BRANDS = [
@@ -252,12 +252,12 @@ export default async function HomePage() {
         {/* ── Shop by Series — bento ── */}
         <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
           <SectionHeader tag="Browse series" title="Shop by series" />
-          <div className="grid grid-cols-2 md:grid-cols-4 md:grid-rows-2 gap-3 md:gap-4 md:h-[560px]">
+          <div className="grid grid-cols-2 lg:grid-cols-4 lg:grid-rows-2 gap-3 md:gap-4 lg:h-[560px]">
             {SERIES.map((s) => (
               <Link
                 key={s.slug}
                 href={`/collection/${s.slug}`}
-                className={`group relative overflow-hidden rounded-[24px] md:rounded-[32px] ring-1 ring-line/20 bg-panel bg-gradient-to-b ${s.tint} to-transparent aspect-[4/5] md:aspect-auto ${s.span} ${s.slug === "collabs" ? "!aspect-[2/1] md:!aspect-auto" : ""}`}
+                className={`group relative overflow-hidden rounded-[24px] md:rounded-[32px] ring-1 ring-line/20 bg-panel bg-gradient-to-b ${s.tint} to-transparent aspect-[4/5] lg:aspect-auto ${s.span} ${s.slug === "bx" || s.slug === "collabs" ? "!aspect-[2/1] lg:!aspect-auto" : ""}`}
               >
                 <Image
                   src={s.image}
@@ -272,7 +272,7 @@ export default async function HomePage() {
                     {s.sub}
                   </span>
                   <div className="flex items-end justify-between gap-2">
-                    <h3 className={`font-display font-extrabold text-white leading-none ${s.slug === "bx" ? "text-[28px] md:text-[56px]" : "text-[24px] md:text-[34px]"}`}>
+                    <h3 className={`font-display font-extrabold text-white leading-none ${s.slug === "bx" ? "text-[32px] lg:text-[56px]" : "text-[24px] md:text-[34px]"}`}>
                       {s.label}
                     </h3>
                     <span className="grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-white text-black group-hover:bg-primary group-hover:text-white group-hover:rotate-45 transition-all duration-300 shrink-0">

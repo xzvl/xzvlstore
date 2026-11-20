@@ -14,6 +14,7 @@ import ColorsTab from "./_ColorsTab";
 import PaymentTab from "./_PaymentTab";
 import ShippingTab from "./_ShippingTab";
 import EmailTab from "./_EmailTab";
+import { SkeletonRows } from "@/components/Skeleton";
 
 const TABS = [
   { key: "branding", label: "Branding", icon: "image" },
@@ -95,10 +96,7 @@ export default function AdminContentPage() {
 
   if (!content) {
     return (
-      <div className="flex items-center gap-2 tabular-nums text-[12px] text-accent/60 py-8">
-        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-        Loading…
-      </div>
+      <SkeletonRows />
     );
   }
 
