@@ -74,7 +74,7 @@ export default function ProductCard({
               src={sizedImageUrl(mainImage, "thumbnail") ?? mainImage}
               alt={product.name}
               fill
-              className="object-contain p-2 transition-transform duration-500 group-hover:scale-[1.04]"
+              className="object-contain transition-transform duration-500 group-hover:scale-[1.04]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
               onError={(e) => {
                 if (e.currentTarget.src !== mainImage) e.currentTarget.src = mainImage;
@@ -90,7 +90,7 @@ export default function ProductCard({
               src={sizedImageUrl(hoverImage, "thumbnail") ?? hoverImage}
               alt=""
               fill
-              className="object-contain p-2 bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              className="object-contain bg-white opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
               onError={(e) => {
                 if (e.currentTarget.src !== hoverImage) e.currentTarget.src = hoverImage;

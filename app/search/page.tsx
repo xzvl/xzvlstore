@@ -149,7 +149,7 @@ export default async function SearchPage({
         </section>
 
         {/* Filters + Products */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12 flex flex-col lg:flex-row gap-8">
+        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-12 flex flex-col lg:flex-row gap-3 lg:gap-8">
           <SearchFilters categories={categories} brands={brands} currentParams={currentParams} />
 
           <div className="flex-1 min-w-0">

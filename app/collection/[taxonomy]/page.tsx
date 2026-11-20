@@ -189,7 +189,7 @@ export default async function CollectionPage({
         </section>
 
         {/* Products */}
-        <section className={`max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 ${slug === "all" ? "flex flex-col lg:flex-row gap-8" : ""}`}>
+        <section className={`max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 ${slug === "all" ? "flex flex-col lg:flex-row gap-3 lg:gap-8" : ""}`}>
           {slug === "all" && (
             <SearchFilters categories={categories} brands={brands} currentParams={filters} />
           )}
