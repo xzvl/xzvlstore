@@ -131,7 +131,7 @@ export default function BundleAddToCartButton({ bundle }: { bundle: ResolvedBund
       {/* Qty selector */}
       <div className="flex items-center gap-0">
         <span className="font-mono text-[10px] tracking-widest uppercase text-accent/40 w-16">Qty</span>
-        <div className="flex items-center border border-line/50">
+        <div className="flex items-center border border-line/50 rounded-2xl">
           <button
             onClick={() => setQty((q) => Math.max(1, q - 1))}
             className="w-10 h-10 flex items-center justify-center text-fg/50 hover:text-primary transition-colors"

@@ -89,7 +89,7 @@ export default function HoldPreOrderReminder() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="hold-reminder-title"
-        className="w-full max-w-lg max-h-full overflow-y-auto bg-panel border border-orange-400/40 animate-fade-up"
+        className="w-full max-w-lg max-h-full overflow-y-auto bg-panel border border-orange-400/40 animate-fade-up rounded-2xl"
       >
         <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-line/30">
           <div>
@@ -123,7 +123,7 @@ export default function HoldPreOrderReminder() {
 
           <div className="space-y-2">
             {orders.map((o) => (
-              <div key={o.id} className="border border-line/40 bg-deep px-4 py-3">
+              <div key={o.id} className="border border-line/40 bg-deep px-4 py-3 rounded-2xl">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="font-mono text-[12px] text-fg font-bold">{orderLabel(o)}</p>
                   {o.reason === "payment" && (
@@ -163,7 +163,7 @@ export default function HoldPreOrderReminder() {
           <Link
             href="/account/orders"
             onClick={() => setOpen(false)}
-            className="flex-1 flex items-center justify-center px-5 py-3 border border-line text-accent/60 font-mono text-[11px] tracking-widest uppercase hover:border-primary hover:text-primary transition-all"
+            className="flex-1 flex items-center justify-center px-5 py-3 border border-line text-accent/60 font-mono text-[11px] tracking-widest uppercase hover:border-primary hover:text-primary transition-all rounded-2xl"
           >
             View Orders
           </Link>

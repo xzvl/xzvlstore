@@ -125,7 +125,7 @@ export default async function SearchPage({
     <>
       <Header />
       <main className="bg-canvas min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12">
           <BlockedBanner className="mt-6 mb-0" />
         </div>
         {/* Hero */}
@@ -149,7 +149,7 @@ export default async function SearchPage({
         </section>
 
         {/* Filters + Products */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-12 flex flex-col lg:flex-row gap-8">
+        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12 flex flex-col lg:flex-row gap-8">
           <SearchFilters categories={categories} brands={brands} currentParams={currentParams} />
 
           <div className="flex-1 min-w-0">
@@ -166,7 +166,7 @@ export default async function SearchPage({
                 </p>
                 <a
                   href="/collection/all"
-                  className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all"
+                  className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
                 >
                   View All Products
                 </a>

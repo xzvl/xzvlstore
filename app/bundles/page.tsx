@@ -14,7 +14,7 @@ export default async function BundlesPage() {
     <>
       <Header />
       <main className="bg-canvas min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16 py-12">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12">
           <div className="mb-10">
             <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">// Save More</p>
             <h1 className="font-inter font-black text-[32px] md:text-[40px] uppercase leading-none text-fg">

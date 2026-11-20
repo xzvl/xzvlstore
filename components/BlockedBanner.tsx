@@ -22,7 +22,7 @@ export default function BlockedBanner({ className = "mb-8" }: { className?: stri
       </div>
       <Link
         href="/account"
-        className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 border border-red-500/40 text-red-400 font-mono text-[10px] tracking-widest uppercase hover:bg-red-500/10 transition-colors whitespace-nowrap"
+        className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 border border-red-500/40 text-red-400 font-mono text-[10px] tracking-widest uppercase hover:bg-red-500/10 transition-colors whitespace-nowrap rounded-2xl"
       >
         View Details
         <span className="material-symbols-outlined text-[14px]">arrow_forward</span>

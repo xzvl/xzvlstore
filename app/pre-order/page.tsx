@@ -140,7 +140,7 @@ function ProductDropdown({
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[240px] overflow-y-auto shadow-xl shadow-black/60">
+        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[240px] overflow-y-auto shadow-xl shadow-black/60 rounded-2xl">
           {availableProducts.length === 0 ? (
             <div className="px-4 py-6 text-center font-mono text-[11px] text-accent/30">
               No more products available.
@@ -235,7 +235,7 @@ function ProductRowInput({
           {qtyInput}
           {canRemove && (
             <button type="button" onClick={() => onRemove(row.id)}
-              className="flex-shrink-0 w-10 h-[46px] flex items-center justify-center border border-line/60 text-accent/40 hover:border-primary hover:text-primary transition-colors">
+              className="flex-shrink-0 w-10 h-[46px] flex items-center justify-center border border-line/60 text-accent/40 hover:border-primary hover:text-primary transition-colors rounded-2xl">
               <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           )}
@@ -252,7 +252,7 @@ function ProductRowInput({
         {qtyInput}
         {canRemove && (
           <button type="button" onClick={() => onRemove(row.id)}
-            className="mb-0.5 flex-shrink-0 w-10 h-[46px] flex items-center justify-center border border-line/60 text-accent/40 hover:border-primary hover:text-primary transition-colors">
+            className="mb-0.5 flex-shrink-0 w-10 h-[46px] flex items-center justify-center border border-line/60 text-accent/40 hover:border-primary hover:text-primary transition-colors rounded-2xl">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         )}
@@ -297,7 +297,7 @@ function OrderSummary({ rows, onProductClick, products, deliveryPicker, shipping
           <div key={row.id} className="glass-panel overflow-hidden">
             <div onClick={() => onProductClick(p, row.qty)}
               className="flex items-center gap-4 p-4 cursor-pointer hover:border-primary transition-colors">
-              <div className="flex-shrink-0 w-[60px] h-[60px] relative border border-line/30 overflow-hidden">
+              <div className="flex-shrink-0 w-[60px] h-[60px] relative border border-line/30 overflow-hidden rounded-2xl">
                 <Image src={p.image} alt={p.name} fill sizes="60px" className="object-cover" />
               </div>
               <div className="flex-1 min-w-0">
@@ -331,7 +331,7 @@ function OrderSummary({ rows, onProductClick, products, deliveryPicker, shipping
 
       <div className="pt-2">{deliveryPicker}</div>
 
-      <div className="border border-line/40 p-4 space-y-3 mt-2">
+      <div className="border border-line/40 p-4 space-y-3 mt-2 rounded-2xl">
         {shippingRow}
         <div className="h-px bg-line/30" />
         <div className="flex items-center justify-between">
@@ -389,7 +389,7 @@ function ProductDetailModal({ product, qty, onClose }: { product: Product; qty: 
         <div className="flex-1 overflow-y-auto">
           {/* Mobile */}
           <div className="sm:hidden p-6 space-y-6">
-            <div className="w-full aspect-square relative border border-line/30 overflow-hidden">
+            <div className="w-full aspect-square relative border border-line/30 overflow-hidden rounded-2xl">
               <Image src={product.image} alt={product.name} fill sizes="calc(100vw - 48px)" className="object-cover" />
             </div>
             <div className="space-y-4">
@@ -417,7 +417,7 @@ function ProductDetailModal({ product, qty, onClose }: { product: Product; qty: 
           {/* Desktop */}
           <div className="hidden sm:grid grid-cols-2 gap-8 p-8 h-full">
             <div className="flex items-center justify-center">
-              <div className="w-full aspect-square relative border border-line/30 overflow-hidden">
+              <div className="w-full aspect-square relative border border-line/30 overflow-hidden rounded-2xl">
                 <Image src={product.image} alt={product.name} fill sizes="400px" className="object-cover" />
               </div>
             </div>
@@ -735,7 +735,7 @@ export default function PreOrderPage() {
             </div>
 
             {submittedDownPayment === 0 ? (
-              <div className="w-full border border-purple-400/40 bg-purple-400/5 px-4 py-4 text-left space-y-2">
+              <div className="w-full border border-purple-400/40 bg-purple-400/5 px-4 py-4 text-left space-y-2 rounded-2xl">
                 <p className="flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase text-purple-400">
                   <span className="material-symbols-outlined text-[16px]">event_available</span>
                   Reservation Confirmed
@@ -745,7 +745,7 @@ export default function PreOrderPage() {
                 </p>
               </div>
             ) : submittedVerified ? (
-              <div className="w-full border border-green-400/40 bg-green-400/5 px-4 py-4 text-left space-y-2">
+              <div className="w-full border border-green-400/40 bg-green-400/5 px-4 py-4 text-left space-y-2 rounded-2xl">
                 <p className="flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase text-green-400">
                   <span className="material-symbols-outlined text-[16px]">verified</span>
                   Payment Verified
@@ -755,7 +755,7 @@ export default function PreOrderPage() {
                 </p>
               </div>
             ) : submittedUnpaid ? (
-              <div className="w-full border border-orange-400/40 bg-orange-400/5 px-4 py-4 text-left space-y-2">
+              <div className="w-full border border-orange-400/40 bg-orange-400/5 px-4 py-4 text-left space-y-2 rounded-2xl">
                 <p className="flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase text-orange-400">
                   <span className="material-symbols-outlined text-[16px]">pending</span>
                   On Hold — Awaiting Payment
@@ -770,7 +770,7 @@ export default function PreOrderPage() {
                 </p>
               </div>
             ) : (
-              <div className="w-full border border-orange-400/40 bg-orange-400/5 px-4 py-4 text-left space-y-2">
+              <div className="w-full border border-orange-400/40 bg-orange-400/5 px-4 py-4 text-left space-y-2 rounded-2xl">
                 <p className="flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase text-orange-400">
                   <span className="material-symbols-outlined text-[16px]">pending</span>
                   On Hold — Reviewing Payment
@@ -789,7 +789,7 @@ export default function PreOrderPage() {
             {submittedProducts.some((p) => p.pre_order_note) && (
               <div className="w-full space-y-3">
                 {submittedProducts.filter((p) => p.pre_order_note).map((p) => (
-                  <div key={p.id} className="border border-orange-400/30 bg-orange-400/5 px-4 py-3 text-left">
+                  <div key={p.id} className="border border-orange-400/30 bg-orange-400/5 px-4 py-3 text-left rounded-2xl">
                     <p className="font-mono text-[10px] tracking-widest uppercase text-orange-400/70 mb-1">{p.name}</p>
                     <div
                       className="font-mono text-[12px] text-accent/70 leading-relaxed [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_a]:text-primary [&_strong]:text-fg [&_p]:mb-1"
@@ -805,7 +805,7 @@ export default function PreOrderPage() {
                 Back to Home
               </Link>
               {userEmail && (
-                <Link href="/account" className="flex-1 px-6 py-3 border border-line text-accent/60 font-mono text-[12px] tracking-widest uppercase hover:border-primary hover:text-primary transition-all text-center">
+                <Link href="/account" className="flex-1 px-6 py-3 border border-line text-accent/60 font-mono text-[12px] tracking-widest uppercase hover:border-primary hover:text-primary transition-all text-center rounded-2xl">
                   View Orders
                 </Link>
               )}
@@ -835,7 +835,7 @@ export default function PreOrderPage() {
 
         {/* Auth banner */}
         {!userEmail ? (
-          <div className="mb-10 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-up">
+          <div className="mb-10 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-up rounded-2xl">
             <div className="flex items-start gap-3">
               <span className="material-symbols-outlined text-primary text-[22px] flex-shrink-0 mt-0.5">account_circle</span>
               <div>
@@ -853,7 +853,7 @@ export default function PreOrderPage() {
               </div>
             </div>
             <div className="flex items-center gap-3 flex-shrink-0">
-              <Link href={`/auth/login?redirect=/pre-order`} className="px-4 py-2 border border-primary text-primary font-mono text-[11px] tracking-widest uppercase hover:bg-primary/10 transition-colors">
+              <Link href={`/auth/login?redirect=/pre-order`} className="px-4 py-2 border border-primary text-primary font-mono text-[11px] tracking-widest uppercase hover:bg-primary/10 transition-colors rounded-2xl">
                 Sign In
               </Link>
               <Link href={`/auth/signup?redirect=/pre-order`} className="font-mono text-[11px] text-accent/50 hover:text-primary transition-colors">
@@ -862,7 +862,7 @@ export default function PreOrderPage() {
             </div>
           </div>
         ) : (
-          <div className="mb-10 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4 animate-fade-up">
+          <div className="mb-10 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4 animate-fade-up rounded-2xl">
             <div className="flex items-center gap-3">
               <span className={`material-symbols-outlined text-[18px] ${autoFilled ? "text-green-400" : "text-primary"}`}>
                 {autoFilled ? "check_circle" : "account_circle"}
@@ -994,7 +994,7 @@ export default function PreOrderPage() {
                   ))}
                 </div>
                 <button type="button" onClick={addRow}
-                  className="mt-4 flex items-center gap-2 px-5 py-3 border border-line/60 text-accent/60 hover:border-primary hover:text-primary font-mono text-[12px] tracking-widest uppercase transition-colors">
+                  className="mt-4 flex items-center gap-2 px-5 py-3 border border-line/60 text-accent/60 hover:border-primary hover:text-primary font-mono text-[12px] tracking-widest uppercase transition-colors rounded-2xl">
                   <span className="material-symbols-outlined text-[16px]">add</span>
                   Add More
                 </button>
@@ -1031,7 +1031,7 @@ export default function PreOrderPage() {
                       </div>
                     </div>
                     {!isJnt && (
-                      <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/30">
+                      <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/30 rounded-2xl">
                         <span className="material-symbols-outlined text-[16px] text-primary/60 mt-0.5">storefront</span>
                         <p className="font-mono text-[12px] text-accent/60 leading-relaxed whitespace-pre-line">
                           {siteContent.shipping.pickupNote || "We'll message you with the pickup details."}
@@ -1071,7 +1071,7 @@ export default function PreOrderPage() {
                 />
               ) : (
                 <div className="space-y-4">
-                  <p className="border border-line/40 bg-panel px-4 py-3 font-mono text-[12px] text-accent/50">
+                  <p className="border border-line/40 bg-panel px-4 py-3 font-mono text-[12px] text-accent/50 rounded-2xl">
                     Message us on Facebook for the payment details.
                   </p>
                   <div className="max-w-sm">
@@ -1095,7 +1095,7 @@ export default function PreOrderPage() {
 
           {/* Pre-order policy notice (editable in /admin/content → Payment) */}
           {stripHtml(siteContent.payment.preOrder.policy) && (
-            <div className="border border-line/40 bg-panel px-4 py-4 flex gap-3">
+            <div className="border border-line/40 bg-panel px-4 py-4 flex gap-3 rounded-2xl">
               <span className="material-symbols-outlined text-[18px] text-primary/70 flex-shrink-0 mt-0.5">info</span>
               <div className="space-y-1">
                 <p className="font-mono text-[11px] tracking-widest uppercase text-accent/60">{siteContent.payment.preOrder.policyTitle}</p>
@@ -1108,7 +1108,7 @@ export default function PreOrderPage() {
           )}
 
           {/* Confirmation screenshot notice */}
-          <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3">
+          <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3 rounded-2xl">
             <span className="material-symbols-outlined text-[18px] text-orange-400/70 flex-shrink-0 mt-0.5">photo_camera</span>
             <div className="space-y-1">
               <p className="font-mono text-[11px] tracking-widest uppercase text-orange-400/70">Important</p>

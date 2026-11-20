@@ -39,7 +39,7 @@ export default function ResetPasswordPage() {
           </Link>
         </div>
 
-        <div className="bg-canvas border border-line/50 p-8 space-y-5">
+        <div className="bg-canvas border border-line/50 p-8 space-y-5 rounded-2xl">
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className="block font-mono text-[10px] tracking-[0.15em] uppercase text-accent/60 mb-1.5">New Password</label>

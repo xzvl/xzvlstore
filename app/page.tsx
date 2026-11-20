@@ -96,11 +96,13 @@ async function getSneakPeeks(): Promise<StoreProduct[]> {
 
 // ─── Section components ───────────────────────────────────────────────────────
 
+const WRAP = "max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12";
+
 function SectionHeader({
   tag,
   title,
   href,
-  linkLabel = "View All",
+  linkLabel = "View all",
 }: {
   tag: string;
   title: string;
@@ -108,20 +110,18 @@ function SectionHeader({
   linkLabel?: string;
 }) {
   return (
-    <div className="flex items-end justify-between mb-8">
+    <div className="flex items-end justify-between gap-4 mb-5 md:mb-8">
       <div>
-        <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">{tag}</p>
-        <h2 className="font-inter font-black text-[28px] md:text-[36px] uppercase leading-none tracking-tight text-fg">
-          {title}
-        </h2>
+        <p className="text-[13px] font-semibold text-primary mb-1">{tag.replace(/^\/\/\s*/, "")}</p>
+        <h2 className="font-display font-extrabold text-[30px] md:text-[44px] leading-[1.05] text-fg">{title}</h2>
       </div>
       {href && (
         <Link
           href={href}
-          className="hidden md:flex items-center gap-2 font-mono text-[11px] tracking-[0.12em] uppercase text-fg/50 hover:text-primary transition-colors shrink-0"
+          className="flex items-center gap-1.5 rounded-full bg-fg/[0.07] hover:bg-primary hover:text-white pl-4 pr-3 py-2 text-[13px] font-semibold text-fg/80 transition-colors shrink-0"
         >
           {linkLabel}
-          <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+          <span className="material-symbols-outlined text-[18px]">arrow_outward</span>
         </Link>
       )}
     </div>
@@ -133,8 +133,8 @@ function ProductGrid({ products }: { products: StoreProduct[] }) {
   return (
     <>
       <MobileProductCarousel products={products} />
-      {/* Desktop: grid */}
-      <div className="hidden md:grid md:grid-cols-4 lg:grid-cols-5 gap-3">
+      {/* Tablet+: grid */}
+      <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-8">
         {products.map((p) => (
           <ProductCard key={p.id} product={p} />
         ))}
@@ -144,6 +144,37 @@ function ProductGrid({ products }: { products: StoreProduct[] }) {
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
+
+const SERIES = [
+  { slug: "bx", label: "BX Series", sub: "Basic Line", tint: "from-[#0369a1]/35", image: "/assets/bx.webp", span: "md:col-span-2 md:row-span-2" },
+  { slug: "ux", label: "UX Series", sub: "Unique Line", tint: "from-[#ca8a04]/35", image: "/assets/ux.webp", span: "" },
+  { slug: "cx", label: "CX Series", sub: "Custom Line", tint: "from-primary/40", image: "/assets/cx.webp", span: "" },
+  { slug: "collabs", label: "Collabs", sub: "Special editions", tint: "from-[#7c3aed]/35", image: "/assets/collabs.webp", span: "col-span-2 md:col-span-2" },
+];
+
+const BRANDS = [
+  {
+    slug: "takara-tomy",
+    name: "Takara Tomy",
+    sub: "Official Japanese manufacturer",
+    desc: "The original creator of Beyblade. Authentic Japanese products for competitive and casual play.",
+    tag: "TT",
+  },
+  {
+    slug: "hasbro",
+    name: "Hasbro",
+    sub: "Official Western manufacturer",
+    desc: "Hasbro's official Beyblade lineup featuring unique designs and exclusive regional releases.",
+    tag: "HB",
+  },
+];
+
+const PERKS = [
+  { icon: "verified", title: "100% authentic", text: "Official Takara Tomy & Hasbro" },
+  { icon: "local_shipping", title: "Nationwide shipping", text: "Anywhere in the Philippines" },
+  { icon: "lock", title: "Secure checkout", text: "GCash, bank & more" },
+  { icon: "forum", title: "Real support", text: "Chat us on Messenger" },
+];
 
 export default async function HomePage() {
   const [siteContent, newReleases, bundles, preOrders, sneakPeeks, ttProducts, hasbroProducts] = await Promise.all([
@@ -164,114 +195,88 @@ export default async function HomePage() {
         {/* ── Hero ── */}
         <HeroSlider slides={siteContent.hero.slides} />
 
+        {/* ── Trust strip ── */}
+        <section className={`${WRAP} pt-4 md:pt-6`}>
+          <ul className="flex md:grid md:grid-cols-4 gap-3 overflow-x-auto scrollbar-none -mx-4 px-4 md:mx-0 md:px-0 snap-x">
+            {PERKS.map((p) => (
+              <li
+                key={p.title}
+                className="snap-start shrink-0 w-[68%] sm:w-[44%] md:w-auto flex items-center gap-3 rounded-[20px] bg-panel ring-1 ring-line/15 px-4 py-3.5"
+              >
+                <span className="grid place-items-center w-11 h-11 rounded-full bg-primary/15 text-primary shrink-0">
+                  <span className="material-symbols-outlined text-[22px]">{p.icon}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-fg leading-tight">{p.title}</span>
+                  <span className="block text-[12px] text-fg/50 truncate">{p.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {/* ── New Releases ── */}
         {newReleases.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16">
-            <SectionHeader
-              tag="// Latest Drops"
-              title="New Arrivals"
-              href="/collection/new-releases"
-            />
+          <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+            <SectionHeader tag="Latest drops" title="New arrivals" href="/collection/new-releases" />
             <ProductGrid products={newReleases} />
-            <div className="mt-6 md:hidden text-center">
-              <Link
-                href="/collection/new-releases"
-                className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-              >
-                View All
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </Link>
-            </div>
           </section>
         )}
 
         {/* ── Bundles ── */}
         {bundles.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16 border-t border-line/20">
+          <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
             <SectionHeader
-              tag="// Save More"
-              title="Bundle Deals"
+              tag="Save more"
+              title="Bundle deals"
               href={bundles.length > 4 ? "/bundles" : undefined}
             />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {bundles.slice(0, 4).map((b) => (
                 <BundleCard key={b.id} bundle={b} />
               ))}
             </div>
-            {bundles.length > 4 && (
-              <div className="mt-6 md:hidden text-center">
-                <Link
-                  href="/bundles"
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-                >
-                  View All
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </Link>
-              </div>
-            )}
           </section>
         )}
 
         {/* ── Pre-Order ── */}
         {preOrders.length > 0 && (
-          <section className="py-16 border-t border-line/20 bg-deep">
-            <div className="max-w-[1440px] mx-auto px-4 md:px-16">
-              <SectionHeader
-                tag="// Available Now"
-                title="Pre-Order"
-                href="/pre-order"
-                linkLabel="View Form"
-              />
+          <section className="mt-14 md:mt-24 reveal px-3 md:px-6">
+            <div className="max-w-[1440px] mx-auto rounded-[28px] md:rounded-[40px] bg-deep ring-1 ring-line/15 py-10 md:py-14 px-4 md:px-12 cyber-grid">
+              <SectionHeader tag="Available now" title="Pre-order" href="/pre-order" linkLabel="Order form" />
               <ProductTeaserCarousel products={preOrders} kind="pre-order" />
-              <div className="mt-6 md:hidden text-center">
-                <Link
-                  href="/pre-order"
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-                >
-                  Pre-Order Form
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </Link>
-              </div>
             </div>
           </section>
         )}
 
-        {/* ── Shop by Series ── */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16 border-t border-line/20">
-          <SectionHeader tag="// Browse Series" title="Shop by Series" />
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[
-              { slug: "bx", label: "BX Series", sub: "Basic Line", color: "from-[#0369a1]/20", image: "/assets/bx.webp" },
-              { slug: "ux", label: "UX Series", sub: "Unique Line", color: "from-[#ca8a04]/20", image: "/assets/ux.webp" },
-              { slug: "cx", label: "CX Series", sub: "Custom Line", color: "from-primary/20", image: "/assets/cx.webp" },
-              { slug: "collabs", label: "Collabs", sub: "Special Editions", color: "from-[#7c3aed]/20", image: "/assets/collabs.webp" },
-            ].map((s) => (
+        {/* ── Shop by Series — bento ── */}
+        <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+          <SectionHeader tag="Browse series" title="Shop by series" />
+          <div className="grid grid-cols-2 md:grid-cols-4 md:grid-rows-2 gap-3 md:gap-4 md:h-[560px]">
+            {SERIES.map((s) => (
               <Link
                 key={s.slug}
                 href={`/collection/${s.slug}`}
-                className={`group relative overflow-hidden border border-line/30 hover:border-primary/50 transition-all bg-gradient-to-b ${s.color} to-transparent`}
-                style={{ aspectRatio: "3/4" }}
+                className={`group relative overflow-hidden rounded-[24px] md:rounded-[32px] ring-1 ring-line/20 bg-panel bg-gradient-to-b ${s.tint} to-transparent aspect-[4/5] md:aspect-auto ${s.span} ${s.slug === "collabs" ? "!aspect-[2/1] md:!aspect-auto" : ""}`}
               >
-                <div className="absolute inset-0 cyber-grid opacity-30" />
-
-                {/* Series image — fixed 70% height, width expands 50%→70% on hover */}
-                <div className="absolute top-0 left-0 w-[70%] h-full group-hover:w-[80%] transition-all duration-500 overflow-hidden">
-                  <Image src={s.image} alt={s.label} fill sizes="(max-width: 768px) 35vw, 18vw" className="object-cover object-right opacity-30 group-hover:opacity-50 transition-opacity duration-500 mix-blend-luminosity" />
-                </div>
-
-                <div className="relative p-5 flex flex-col justify-end h-full">
-                  <p className="font-mono text-[9px] tracking-[0.2em] uppercase text-accent/40 mb-1">
+                <Image
+                  src={s.image}
+                  alt=""
+                  fill
+                  sizes="(max-width: 768px) 50vw, 33vw"
+                  className="object-cover object-right opacity-40 group-hover:opacity-70 group-hover:scale-105 transition-all duration-700 mix-blend-luminosity"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
+                <div className="relative h-full p-4 md:p-6 flex flex-col justify-between">
+                  <span className="self-start rounded-full bg-white/15 backdrop-blur-md px-3 py-1 text-[11px] font-semibold text-white">
                     {s.sub}
-                  </p>
-                  <h3 className="font-inter font-black text-[28px] md:text-[36px] uppercase leading-none text-fg group-hover:text-primary transition-colors">
-                    {s.label}
-                  </h3>
-                  <div className="flex items-center gap-2 mt-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span className="font-mono text-[10px] tracking-widest uppercase text-primary">
-                      Explore
-                    </span>
-                    <span className="material-symbols-outlined text-[14px] text-primary">
-                      arrow_forward
+                  </span>
+                  <div className="flex items-end justify-between gap-2">
+                    <h3 className={`font-display font-extrabold text-white leading-none ${s.slug === "bx" ? "text-[28px] md:text-[56px]" : "text-[24px] md:text-[34px]"}`}>
+                      {s.label}
+                    </h3>
+                    <span className="grid place-items-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-white text-black group-hover:bg-primary group-hover:text-white group-hover:rotate-45 transition-all duration-300 shrink-0">
+                      <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                     </span>
                   </div>
                 </div>
@@ -282,73 +287,36 @@ export default async function HomePage() {
 
         {/* ── Sneak Peek ── */}
         {sneakPeeks.length > 0 && (
-          <section className="py-16 border-t border-line/20 bg-deep">
-            <div className="max-w-[1440px] mx-auto px-4 md:px-16">
-              <SectionHeader
-                tag="// Coming Soon"
-                title="Sneak Peek"
-                href="/collection/sneak-peek"
-                linkLabel="View All"
-              />
+          <section className="mt-14 md:mt-24 reveal px-3 md:px-6">
+            <div className="max-w-[1440px] mx-auto rounded-[28px] md:rounded-[40px] bg-deep ring-1 ring-line/15 py-10 md:py-14 px-4 md:px-12 cyber-grid">
+              <SectionHeader tag="Coming soon" title="Sneak peek" href="/collection/sneak-peek" />
               <ProductTeaserCarousel products={sneakPeeks} kind="sneak-peek" />
-              <div className="mt-6 md:hidden text-center">
-                <Link
-                  href="/collection/sneak-peek"
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-                >
-                  View All
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </Link>
-              </div>
             </div>
           </section>
         )}
 
         {/* ── Shop by Brand ── */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16 border-t border-line/20">
-          <SectionHeader tag="// Official Brands" title="Shop by Brand" />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[
-              {
-                slug: "takara-tomy",
-                name: "Takara Tomy",
-                sub: "Official Japanese Manufacturer",
-                desc: "The original creator of Beyblade. Authentic Japanese products for competitive and casual play.",
-                tag: "TT",
-              },
-              {
-                slug: "hasbro",
-                name: "Hasbro",
-                sub: "Official Western Manufacturer",
-                desc: "Hasbro's official Beyblade lineup featuring unique designs and exclusive regional releases.",
-                tag: "HB",
-              },
-            ].map((brand) => (
+        <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+          <SectionHeader tag="Official brands" title="Shop by brand" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+            {BRANDS.map((brand) => (
               <Link
                 key={brand.slug}
                 href={`/collection/${brand.slug}`}
-                className="group relative overflow-hidden border border-line/30 hover:border-primary/50 transition-all bg-panel cyber-grid"
-                style={{ minHeight: 200 }}
+                className="group relative overflow-hidden rounded-[28px] md:rounded-[36px] bg-panel ring-1 ring-line/20 hover:ring-primary/50 transition-all cyber-grid min-h-[220px] md:min-h-[280px]"
               >
-                <div className="relative p-8 flex flex-col justify-between h-full" style={{ minHeight: 200 }}>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-accent/40 mb-2">
-                        {brand.sub}
-                      </p>
-                      <h3 className="font-inter font-black text-[32px] md:text-[42px] uppercase leading-none text-fg group-hover:text-primary transition-colors">
-                        {brand.name}
-                      </h3>
-                    </div>
-                    <span className="font-inter font-black text-[60px] leading-none text-fg/5 select-none">
-                      {brand.tag}
-                    </span>
-                  </div>
-                  <div className="flex items-end justify-between mt-4">
-                    <p className="font-mono text-[11px] text-accent/40 max-w-xs">{brand.desc}</p>
-                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-4">
-                      <span className="font-mono text-[10px] tracking-widest uppercase text-primary">Shop</span>
-                      <span className="material-symbols-outlined text-[14px] text-primary">arrow_forward</span>
+                <span className="absolute -right-2 -top-6 font-display font-extrabold text-[140px] md:text-[200px] leading-none text-fg/[0.05] select-none group-hover:text-primary/15 transition-colors duration-500">
+                  {brand.tag}
+                </span>
+                <div className="relative p-6 md:p-9 flex flex-col justify-between h-full min-h-[220px] md:min-h-[280px]">
+                  <p className="text-[13px] font-semibold text-primary">{brand.sub}</p>
+                  <div>
+                    <h3 className="font-display font-extrabold text-[34px] md:text-[48px] leading-none text-fg mb-3">{brand.name}</h3>
+                    <div className="flex items-end justify-between gap-4">
+                      <p className="text-[14px] text-fg/60 max-w-sm leading-relaxed">{brand.desc}</p>
+                      <span className="grid place-items-center w-12 h-12 rounded-full bg-fg text-canvas group-hover:bg-primary group-hover:text-white group-hover:rotate-45 transition-all duration-300 shrink-0">
+                        <span className="material-symbols-outlined text-[22px]">arrow_forward</span>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -359,78 +327,55 @@ export default async function HomePage() {
 
         {/* ── Takara Tomy ── */}
         {ttProducts.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16 border-t border-line/20">
-            <SectionHeader
-              tag="// Official TT"
-              title="Takara Tomy"
-              href="/collection/takara-tomy"
-            />
+          <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+            <SectionHeader tag="Official TT" title="Takara Tomy" href="/collection/takara-tomy" />
             <ProductGrid products={ttProducts} />
-            <div className="mt-6 md:hidden text-center">
-              <Link
-                href="/collection/takara-tomy"
-                className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-              >
-                View All
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </Link>
-            </div>
           </section>
         )}
 
         {/* ── Hasbro ── */}
         {hasbroProducts.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-16 border-t border-line/20">
-            <SectionHeader
-              tag="// Official HB"
-              title="Hasbro"
-              href="/collection/hasbro"
-            />
+          <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+            <SectionHeader tag="Official HB" title="Hasbro" href="/collection/hasbro" />
             <ProductGrid products={hasbroProducts} />
-            <div className="mt-6 md:hidden text-center">
-              <Link
-                href="/collection/hasbro"
-                className="inline-flex items-center gap-2 font-mono text-[11px] tracking-widest uppercase text-fg/50 hover:text-primary transition-colors"
-              >
-                View All
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </Link>
-            </div>
           </section>
         )}
 
         {/* ── CTA ── */}
-        <section className="py-20 border-t border-line/20 bg-deep cyber-grid">
-          <div className="max-w-[1440px] mx-auto px-4 md:px-16 text-center">
-            <p className="font-mono text-[10px] tracking-[0.3em] uppercase text-primary mb-4">
-              // Don&apos;t Miss Out
-            </p>
-            <h2
-              className="font-inter font-black uppercase leading-tight text-fg mb-6"
-              style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}
-            >
-              Secure Your Blade
-              <br />
-              <span className="text-primary">Before It&apos;s Gone</span>
-            </h2>
-            <p className="font-mono text-[13px] text-accent/50 max-w-md mx-auto mb-8 leading-relaxed">
-              Pre-order the latest Beyblade releases and get them delivered
-              anywhere in the Philippines. Limited stocks only.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              <Link
-                href="/pre-order"
-                className="inline-flex items-center justify-center gap-3 px-8 py-4 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 active:scale-95 transition-all"
+        <section className="mt-14 md:mt-24 px-3 md:px-6 reveal">
+          <div className="max-w-[1440px] mx-auto relative overflow-hidden rounded-[28px] md:rounded-[40px] bg-primary text-white px-6 md:px-16 py-14 md:py-24 text-center">
+            <div aria-hidden className="absolute -top-1/2 left-1/2 -translate-x-1/2 w-[80%] aspect-square rounded-full bg-white/15 blur-[100px]" />
+            <div className="relative">
+              <p className="inline-block rounded-full bg-white/20 px-4 py-1.5 text-[13px] font-semibold mb-5">
+                Don&apos;t miss out
+              </p>
+              <h2
+                className="font-display font-extrabold leading-[1] !tracking-[-0.035em] mb-5"
+                style={{ fontSize: "clamp(2.25rem, 6vw, 4.5rem)" }}
               >
-                <span className="material-symbols-outlined text-[16px]">shopping_cart</span>
-                Pre-Order Now
-              </Link>
-              <Link
-                href="/collection/all"
-                className="inline-flex items-center justify-center gap-3 px-8 py-4 border border-line/60 text-fg/60 font-mono text-[11px] tracking-[0.2em] uppercase hover:border-primary hover:text-primary transition-all"
-              >
-                Browse Catalog
-              </Link>
+                Secure your blade
+                <br />
+                before it&apos;s gone
+              </h2>
+              <p className="text-[15px] md:text-[17px] text-white/80 max-w-md mx-auto mb-8 leading-relaxed">
+                Pre-order the latest Beyblade releases and get them delivered anywhere in the Philippines. Limited
+                stocks only.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <Link
+                  href="/pre-order"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white text-black px-8 py-4 text-[15px] font-semibold hover:scale-[1.03] active:scale-95 transition-transform"
+                >
+                  <span className="material-symbols-outlined text-[20px]">bolt</span>
+                  Pre-order now
+                </Link>
+                <Link
+                  href="/collection/all"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white/15 backdrop-blur-md ring-1 ring-white/30 px-8 py-4 text-[15px] font-semibold hover:bg-white/25 active:scale-95 transition-all"
+                >
+                  Browse catalog
+                </Link>
+              </div>
             </div>
           </div>
         </section>

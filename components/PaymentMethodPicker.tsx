@@ -72,7 +72,7 @@ function PaymentMethodDetails({ method, proof }: { method: PaymentMethod; proof?
           href={method.qrCode}
           target="_blank"
           rel="noopener noreferrer"
-          className="block w-48 mx-auto sm:mx-0 sm:w-40 aspect-square relative border border-line/30 bg-white flex-shrink-0 self-start"
+          className="block w-48 mx-auto sm:mx-0 sm:w-40 aspect-square relative border border-line/30 bg-white flex-shrink-0 self-start rounded-2xl"
           title="Open QR code"
         >
           <Image

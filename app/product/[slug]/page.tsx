@@ -190,7 +190,7 @@ export default async function ProductPage({
       <Header />
       <main className="bg-canvas min-h-screen">
         {/* Breadcrumb */}
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16 pt-6">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 pt-4 md:pt-6">
           <BlockedBanner className="mb-6" />
           <div className="flex items-center gap-2 font-mono text-[10px] text-fg/30 tracking-widest uppercase">
             <Link href="/" className="hover:text-primary transition-colors">Home</Link>
@@ -208,8 +208,8 @@ export default async function ProductPage({
         </div>
 
         {/* Product detail */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-10">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16">
+        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 lg:gap-16">
 
             {/* Left: Images */}
             <ProductImages images={allImages} name={product.name} />
@@ -246,13 +246,13 @@ export default async function ProductPage({
               )}
 
               {/* Name */}
-              <h1 className="font-inter font-black text-[22px] md:text-[28px] text-fg leading-tight uppercase">
+              <h1 className="font-display font-extrabold text-[26px] md:text-[36px] text-fg leading-[1.1]">
                 {product.name}
               </h1>
 
               {/* Price */}
               <div className="flex items-baseline gap-3">
-                <span className="font-inter font-black text-[32px] text-primary">
+                <span className="font-display font-extrabold text-[34px] md:text-[40px] text-primary tabular-nums">
                   ₱{displayPrice.toLocaleString()}
                 </span>
                 {product.sale_price && (
@@ -264,7 +264,7 @@ export default async function ProductPage({
 
               {/* Pre-order down payment */}
               {downPayment > 0 && (
-                <div className="flex items-center gap-3 border border-orange-400/30 bg-orange-400/5 px-4 py-3">
+                <div className="flex items-center gap-3 border border-orange-400/30 bg-orange-400/5 px-4 py-3 rounded-2xl">
                   <span className="material-symbols-outlined text-[18px] text-orange-400/80">payments</span>
                   <div>
                     <p className="font-mono text-[10px] tracking-widest uppercase text-orange-400/70">Required Down Payment</p>
@@ -309,7 +309,7 @@ export default async function ProductPage({
 
               {/* Bundle-only notice */}
               {product.bundle_only && !product.sneak_peek && (
-                <div className="flex items-start gap-3 border border-violet-400/30 bg-violet-400/5 px-4 py-3">
+                <div className="flex items-start gap-3 border border-violet-400/30 bg-violet-400/5 px-4 py-3 rounded-2xl">
                   <span className="material-symbols-outlined text-[18px] text-violet-400/80">package_2</span>
                   <div className="flex flex-col gap-1.5">
                     <p className="font-mono text-[10px] tracking-widest uppercase text-violet-400/70">Bundle Product Only</p>
@@ -338,7 +338,7 @@ export default async function ProductPage({
 
               {/* Pre-order note */}
               {product.pre_order && product.pre_order_note && (
-                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-3">
+                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-3 rounded-2xl">
                   <p className="font-mono text-[10px] tracking-widest uppercase text-orange-400/70 mb-1.5">Pre-Order Note</p>
                   <div
                     className="font-mono text-[12px] text-accent/70 leading-relaxed prose-invert [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_a]:text-primary [&_strong]:text-fg [&_p]:mb-1"
@@ -349,7 +349,7 @@ export default async function ProductPage({
 
               {/* Sneak peek note */}
               {product.sneak_peek && product.sneak_peek_note && (
-                <div className="border border-sky-400/30 bg-sky-400/5 px-4 py-3">
+                <div className="border border-sky-400/30 bg-sky-400/5 px-4 py-3 rounded-2xl">
                   <p className="font-mono text-[10px] tracking-widest uppercase text-sky-400/70 mb-1.5">Sneak Peek Note</p>
                   <div
                     className="font-mono text-[12px] text-accent/70 leading-relaxed prose-invert [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_a]:text-primary [&_strong]:text-fg [&_p]:mb-1"
@@ -394,7 +394,7 @@ export default async function ProductPage({
                     <Link
                       key={t.id}
                       href={`/collection/${t.slug}`}
-                      className="px-2 py-1 border border-line/40 font-mono text-[9px] tracking-widest uppercase text-fg/50 hover:border-primary hover:text-primary transition-colors"
+                      className="px-2 py-1 border border-line/40 font-mono text-[9px] tracking-widest uppercase text-fg/50 hover:border-primary hover:text-primary transition-colors rounded-2xl"
                     >
                       {t.name}
                     </Link>
@@ -411,7 +411,7 @@ export default async function ProductPage({
               )}
 
               {/* Shipping note */}
-              <div className="border border-line/20 p-4 space-y-2">
+              <div className="border border-line/20 p-4 space-y-2 rounded-2xl">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-primary">local_shipping</span>
                   <span className="font-mono text-[11px] text-fg/50">Shipping available nationwide (Philippines)</span>
@@ -431,12 +431,12 @@ export default async function ProductPage({
 
         {/* Recommended */}
         {recommended.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-12 border-t border-line/20">
+          <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12">
             <div className="mb-6">
-              <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">// You May Also Like</p>
-              <h2 className="font-inter font-black text-[24px] uppercase text-fg">Recommended</h2>
+              <p className="text-[13px] font-semibold text-primary mb-1">You may also like</p>
+              <h2 className="font-display font-extrabold text-[28px] md:text-[36px] text-fg">Recommended</h2>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-3 gap-y-7">
               {recommended.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

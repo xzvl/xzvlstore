@@ -171,26 +171,25 @@ export default async function CollectionPage({
           <BlockedBanner className="mt-6 mb-0" />
         </div>
         {/* Hero */}
-        <section className="relative bg-deep cyber-grid overflow-hidden border-b border-line/20">
-          <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" />
-          <div className="max-w-[1440px] mx-auto px-6 md:px-20 py-16">
-            <p className="font-mono text-[10px] tracking-[0.3em] uppercase text-primary mb-3">
-              // Collection
+        <section className="px-3 md:px-6 pt-2 md:pt-3">
+          <div className="relative max-w-[1440px] mx-auto overflow-hidden rounded-[28px] md:rounded-[40px] bg-deep ring-1 ring-line/15 cyber-grid px-6 md:px-14 py-10 md:py-16">
+            <p className="inline-block rounded-full bg-primary/15 text-primary px-3.5 py-1.5 text-[12px] font-semibold mb-4">
+              Collection
             </p>
             <h1
-              className="font-inter font-black uppercase leading-none tracking-tight text-fg"
-              style={{ fontSize: "clamp(2.5rem, 6vw, 5rem)" }}
+              className="font-display font-extrabold leading-[1] !tracking-[-0.035em] text-fg"
+              style={{ fontSize: "clamp(2.25rem, 6vw, 4.75rem)" }}
             >
               {name}
             </h1>
-            <p className="font-mono text-[12px] text-accent/40 mt-4">
-              {products.length} {products.length === 1 ? "product" : "products"} found
+            <p className="text-[15px] text-fg/55 mt-3">
+              {products.length} {products.length === 1 ? "product" : "products"}
             </p>
           </div>
         </section>
 
         {/* Products */}
-        <section className={`max-w-[1440px] mx-auto px-4 md:px-16 py-12 ${slug === "all" ? "flex flex-col lg:flex-row gap-8" : ""}`}>
+        <section className={`max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 ${slug === "all" ? "flex flex-col lg:flex-row gap-8" : ""}`}>
           {slug === "all" && (
             <SearchFilters categories={categories} brands={brands} currentParams={filters} />
           )}
@@ -208,13 +207,13 @@ export default async function CollectionPage({
                 </p>
                 <a
                   href="/collection/all"
-                  className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all"
+                  className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
                 >
                   View All Products
                 </a>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-3 gap-y-7 md:gap-x-4 md:gap-y-9">
                 {products.map((p) => (
                   <ProductCard key={p.id} product={p} />
                 ))}

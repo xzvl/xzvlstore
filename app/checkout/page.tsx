@@ -485,7 +485,7 @@ export default function CheckoutPage() {
               {userEmail && (
                 <Link
                   href="/account"
-                  className="inline-flex items-center gap-3 px-8 py-4 border border-line text-accent/60 font-mono text-[11px] tracking-[0.2em] uppercase hover:border-primary hover:text-primary transition-all"
+                  className="inline-flex items-center gap-3 px-8 py-4 border border-line text-accent/60 font-mono text-[11px] tracking-[0.2em] uppercase hover:border-primary hover:text-primary transition-all rounded-2xl"
                 >
                   View Orders
                 </Link>
@@ -552,7 +552,7 @@ export default function CheckoutPage() {
     <>
       <Header />
       <main className="bg-canvas min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16 py-12">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12">
 
           {/* Title */}
           <div className="mb-8">
@@ -568,7 +568,7 @@ export default function CheckoutPage() {
 
           {/* Auth banner */}
           {!userEmail ? (
-            <div className="mb-8 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="mb-8 border border-line/40 bg-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl">
               <div className="flex items-start gap-3">
                 <span className="material-symbols-outlined text-primary text-[22px] flex-shrink-0 mt-0.5">account_circle</span>
                 <div>
@@ -588,7 +588,7 @@ export default function CheckoutPage() {
               <div className="flex items-center gap-3 flex-shrink-0">
                 <Link
                   href="/auth/login?redirect=/checkout"
-                  className="px-4 py-2 border border-primary text-primary font-mono text-[11px] tracking-widest uppercase hover:bg-primary/10 transition-colors"
+                  className="px-4 py-2 border border-primary text-primary font-mono text-[11px] tracking-widest uppercase hover:bg-primary/10 transition-colors rounded-2xl"
                 >
                   Sign In
                 </Link>
@@ -601,7 +601,7 @@ export default function CheckoutPage() {
               </div>
             </div>
           ) : (
-            <div className="mb-8 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4">
+            <div className="mb-8 border border-line/40 bg-panel px-5 py-4 flex items-center justify-between gap-4 rounded-2xl">
               <div className="flex items-center gap-3">
                 <span className={`material-symbols-outlined text-[18px] ${autoFilled ? "text-green-400" : "text-primary"}`}>
                   {autoFilled ? "check_circle" : "account_circle"}
@@ -627,7 +627,7 @@ export default function CheckoutPage() {
               <div className="lg:col-span-2 space-y-6">
 
                 {/* Contact */}
-                <div className="border border-line/25 p-6">
+                <div className="border border-line/25 p-6 rounded-2xl">
                   <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
                     <span className="font-mono text-primary text-[10px]">01 /</span>
                     Contact Information
@@ -696,7 +696,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Billing address */}
-                <div className="border border-line/25 p-6">
+                <div className="border border-line/25 p-6 rounded-2xl">
                   <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
                     <span className="font-mono text-primary text-[10px]">02 /</span>
                     Billing Address
@@ -713,7 +713,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Shipping address */}
-                <div className="border border-line/25 p-6">
+                <div className="border border-line/25 p-6 rounded-2xl">
                   <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
                     <span className="font-mono text-primary text-[10px]">03 /</span>
                     Shipping Address
@@ -793,7 +793,7 @@ export default function CheckoutPage() {
                           }}
                         />
                       ) : (
-                        <div className="flex items-center gap-3 py-3 px-4 bg-panel border border-line/20">
+                        <div className="flex items-center gap-3 py-3 px-4 bg-panel border border-line/20 rounded-2xl">
                           <span className="material-symbols-outlined text-[16px] text-primary/60">check_circle</span>
                           <p className="font-mono text-[11px] text-accent/50">
                             Same as billing address
@@ -802,7 +802,7 @@ export default function CheckoutPage() {
                       )}
                     </div>
                   ) : (
-                    <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/20">
+                    <div className="flex items-start gap-3 py-3 px-4 bg-panel border border-line/20 rounded-2xl">
                       <span className="material-symbols-outlined text-[16px] text-primary/60 mt-0.5">storefront</span>
                       <p className="font-mono text-[11px] text-accent/60 leading-relaxed whitespace-pre-line">
                         {shippingContent.pickupNote || "We'll message you with the pickup details."}
@@ -813,7 +813,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Payment method */}
-                <div className="border border-line/25 p-6">
+                <div className="border border-line/25 p-6 rounded-2xl">
                   <h2 className="font-inter font-bold text-[14px] uppercase text-fg mb-5 flex items-center gap-2">
                     <span className="font-mono text-primary text-[10px]">04 /</span>
                     Payment Method
@@ -858,7 +858,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Confirmation screenshot notice */}
-                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3">
+                <div className="border border-orange-400/30 bg-orange-400/5 px-4 py-4 flex gap-3 rounded-2xl">
                   <span className="material-symbols-outlined text-[18px] text-orange-400/70 flex-shrink-0 mt-0.5">photo_camera</span>
                   <div className="space-y-1">
                     <p className="font-mono text-[11px] tracking-widest uppercase text-orange-400/70">Important</p>
@@ -880,7 +880,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {submitError && (
-                  <p className="font-mono text-[12px] text-primary border border-primary/30 p-3 flex items-center gap-2">
+                  <p className="font-mono text-[12px] text-primary border border-primary/30 p-3 flex items-center gap-2 rounded-2xl">
                     <span className="material-symbols-outlined text-[14px]">error</span>
                     {submitError}
                   </p>
@@ -889,7 +889,7 @@ export default function CheckoutPage() {
 
               {/* ── Right: order summary ── */}
               <div>
-                <div className="sticky top-20 bg-panel border border-line/25 p-5 space-y-4">
+                <div className="sticky top-20 bg-panel border border-line/25 p-5 space-y-4 rounded-2xl">
                   <h2 className="font-inter font-bold text-[14px] uppercase text-fg">
                     Order Summary
                   </h2>
@@ -897,7 +897,7 @@ export default function CheckoutPage() {
                   <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
                     {items.map((item) => (
                       <div key={item.id} className="flex items-center gap-3">
-                        <div className="w-12 h-12 shrink-0 bg-canvas border border-line/20 relative overflow-hidden">
+                        <div className="w-12 h-12 shrink-0 bg-canvas border border-line/20 relative overflow-hidden rounded-2xl">
                           <Image
                             src={item.image}
                             alt={item.name}
@@ -973,7 +973,7 @@ export default function CheckoutPage() {
 
                   <Link
                     href="/cart"
-                    className="flex items-center justify-center w-full py-2.5 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/30 hover:text-primary hover:border-primary transition-all"
+                    className="flex items-center justify-center w-full py-2.5 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/30 hover:text-primary hover:border-primary transition-all rounded-2xl"
                   >
                     ← Back to Cart
                   </Link>

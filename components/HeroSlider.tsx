@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, type CSSProperties } from "react";
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { HeroSlide } from "@/lib/site-content";
@@ -20,202 +20,186 @@ function slideVars(s: HeroSlide) {
 
 const bg = (alpha = 1) => `rgb(var(--hero-bg) / ${alpha})`;
 const fg = (alpha = 1) => `rgb(var(--hero-fg) / ${alpha})`;
+const INTERVAL = 6000;
 
+// Inset, rounded "stage" hero. Phone: product art on top, copy below, swipeable.
+// Tablet/desktop: copy left, art right, with progress-pill pagination.
 export default function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   const [current, setCurrent] = useState(0);
-  const [animating, setAnimating] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const touchX = useRef<number | null>(null);
   const count = slides.length;
 
-  const goTo = useCallback(
-    (index: number) => {
-      if (animating || index === current) return;
-      setAnimating(true);
-      setCurrent(index);
-      setTimeout(() => setAnimating(false), 600);
-    },
-    [animating, current]
-  );
-
-  const next = useCallback(() => {
-    goTo((current + 1) % count);
-  }, [current, goTo, count]);
+  const goTo = useCallback((i: number) => setCurrent(((i % count) + count) % count), [count]);
 
   useEffect(() => {
-    if (count < 2) return;
-    const id = setInterval(next, 5500);
-    return () => clearInterval(id);
-  }, [next, count]);
+    if (count < 2 || paused) return;
+    const id = setTimeout(() => goTo(current + 1), INTERVAL);
+    return () => clearTimeout(id);
+  }, [current, count, paused, goTo]);
 
   if (count === 0) return null;
-
   const slide = slides[current];
 
   return (
-    <section
-      className="hero-colors relative overflow-hidden"
-      style={{ ...slideVars(slide), minHeight: "88vh", backgroundColor: bg() }}
-    >
-      {/* Per-slide background: solid color + optional full-bleed image */}
-      {slides.map((s, i) => (
-        <div
-          key={s.id}
-          aria-hidden
-          className="hero-colors absolute inset-0 pointer-events-none transition-opacity duration-700"
-          style={{ ...slideVars(s), opacity: i === current ? 1 : 0, backgroundColor: bg() }}
-        >
-          {s.background && (
-            <>
-              <Image src={s.background} alt="" fill sizes="100vw" className="object-cover" priority={i === 0} />
-              {/* Keeps the text readable on top of a busy background image */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: `linear-gradient(to right, ${bg(0.9)}, ${bg(0.5)} 55%, ${bg(0.15)})`,
-                }}
-              />
-            </>
-          )}
-        </div>
-      ))}
-      <div className="absolute inset-0 cyber-grid pointer-events-none" />
-
-      {/* Right side image */}
-      <div className="absolute inset-y-0 right-0 hidden md:block w-[60%] pointer-events-none">
+    <section className="px-3 md:px-6 pt-2 md:pt-3">
+      <div
+        className="hero-colors relative max-w-[1440px] mx-auto overflow-hidden rounded-[28px] md:rounded-[40px] min-h-[600px] md:min-h-[640px] lg:min-h-[700px] ring-1 ring-fg/10"
+        style={{ ...slideVars(slide), backgroundColor: bg() }}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onTouchStart={(e) => {
+          touchX.current = e.touches[0].clientX;
+          setPaused(true);
+        }}
+        onTouchEnd={(e) => {
+          const dx = e.changedTouches[0].clientX - (touchX.current ?? 0);
+          if (Math.abs(dx) > 48) goTo(current + (dx < 0 ? 1 : -1));
+          touchX.current = null;
+          setPaused(false);
+        }}
+      >
+        {/* Per-slide background */}
         {slides.map((s, i) => (
           <div
             key={s.id}
-            className="hero-colors absolute inset-0 transition-opacity duration-700"
-            style={{ ...slideVars(s), opacity: i === current ? 1 : 0 }}
+            aria-hidden
+            className="hero-colors absolute inset-0 pointer-events-none transition-opacity duration-700"
+            style={{ ...slideVars(s), opacity: i === current ? 1 : 0, backgroundColor: bg() }}
           >
-            {s.image && (
-              <div className="absolute inset-[7.5%]">
-                <Image
-                  src={s.image}
-                  alt={s.titleWhite}
-                  fill
-                  sizes="60vw"
-                  className="object-contain object-center"
-                  priority={i === 0}
+            {s.background && (
+              <>
+                <Image src={s.background} alt="" fill sizes="100vw" className="object-cover" priority={i === 0} />
+                <div
+                  className="absolute inset-0"
+                  style={{ background: `linear-gradient(to top, ${bg(0.95)}, ${bg(0.55)} 55%, ${bg(0.2)})` }}
                 />
-              </div>
+              </>
             )}
-            {/* Gradient fade to left so image blends into the slide's background color */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background: `linear-gradient(to right, ${bg()}, ${bg(0.4)} 50%, transparent)`,
-              }}
-            />
           </div>
         ))}
-      </div>
-
-      {/* Background glow */}
-      <div
-        className="absolute left-1/3 top-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full pointer-events-none blur-[160px] transition-opacity duration-700"
-        style={{ background: "rgba(237,13,17,0.06)" }}
-      />
-
-      {/* Vertical red accent line */}
-      <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" />
-
-      <div className="relative max-w-[1440px] mx-auto px-6 md:px-20 flex items-center" style={{ minHeight: "88vh" }}>
-        {/* Left: text content */}
+        {/* Aurora glow */}
         <div
-          key={current}
-          className="animate-fade-up max-w-2xl"
-        >
-          {/* Tag */}
-          {slide.tag && (
-            <p className="font-mono text-[10px] tracking-[0.3em] uppercase text-primary mb-5">
-              {slide.tag}
-            </p>
-          )}
+          aria-hidden
+          className="absolute -top-1/4 left-[-10%] w-[70%] aspect-square rounded-full pointer-events-none blur-[120px] opacity-40 bg-primary/40"
+        />
+        <div
+          aria-hidden
+          className="absolute -bottom-1/3 right-[-10%] w-[55%] aspect-square rounded-full pointer-events-none blur-[140px] opacity-25 bg-accent/50"
+        />
 
-          {/* Heading */}
-          <h1
-            className="font-inter font-black uppercase leading-[0.9] tracking-tight"
-            style={{ fontSize: "clamp(3rem, 8vw, 6.5rem)", color: fg() }}
-          >
-            {slide.titleWhite}
-            {slide.titleWhite && slide.titleRed && <br />}
-            <span className="text-primary">{slide.titleRed}</span>
-          </h1>
-
-          {/* Divider */}
-          <div className="flex items-center gap-4 my-7">
-            <div className="w-12 h-px bg-primary" />
-            <div className="flex-1 h-px" style={{ backgroundColor: fg(0.15) }} />
+        <div className="relative grid md:grid-cols-[1.05fr_1fr] items-center gap-2 md:gap-8 px-6 md:px-14 lg:px-20 pt-8 pb-24 md:py-20 min-h-[inherit]">
+          {/* Art — first on phones */}
+          <div className="relative order-1 md:order-2 h-[260px] sm:h-[320px] md:h-[520px] lg:h-[580px]">
+            {slides.map((s, i) => (
+              <div
+                key={s.id}
+                aria-hidden={i !== current}
+                className="absolute inset-0 transition-all duration-700 ease-out"
+                style={{
+                  opacity: i === current ? 1 : 0,
+                  transform: i === current ? "none" : "scale(0.94) translateY(12px)",
+                }}
+              >
+                {s.image && (
+                  <Image
+                    src={s.image}
+                    alt={s.titleWhite}
+                    fill
+                    sizes="(max-width: 768px) 90vw, 50vw"
+                    className="object-contain drop-shadow-[0_30px_50px_rgba(0,0,0,0.35)]"
+                    priority={i === 0}
+                  />
+                )}
+              </div>
+            ))}
           </div>
 
-          {/* Body */}
-          {slide.description && (
-            <p className="font-mono text-[13px] leading-relaxed max-w-md" style={{ color: fg(0.65) }}>
-              {slide.description}
-            </p>
-          )}
-
-          {/* CTA */}
-          {slide.buttonLabel && (
-            <div className="mt-8">
-              <Link
-                href={slide.buttonLink}
-                className="inline-flex items-center gap-3 px-8 py-4 bg-primary text-white font-mono text-[11px] tracking-[0.2em] uppercase hover:brightness-110 active:scale-95 transition-all"
+          {/* Copy */}
+          <div key={current} className="order-2 md:order-1 animate-fade-up max-w-xl">
+            {slide.tag && (
+              <p
+                className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-semibold mb-4 md:mb-6 backdrop-blur-md"
+                style={{ backgroundColor: fg(0.1), color: fg(0.85) }}
               >
-                {slide.buttonLabel}
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </Link>
-            </div>
-          )}
+                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                {slide.tag.replace(/^\/\/\s*/, "")}
+              </p>
+            )}
+            <h1
+              className="font-display font-extrabold leading-[0.95] !tracking-[-0.035em]"
+              style={{ fontSize: "clamp(2.5rem, 7vw, 5.75rem)", color: fg() }}
+            >
+              {slide.titleWhite}
+              {slide.titleWhite && slide.titleRed && <br />}
+              <span className="text-primary">{slide.titleRed}</span>
+            </h1>
+            {slide.description && (
+              <p className="mt-4 md:mt-6 text-[15px] md:text-[17px] leading-relaxed max-w-md line-clamp-4 md:line-clamp-none" style={{ color: fg(0.7) }}>
+                {slide.description}
+              </p>
+            )}
+            {slide.buttonLabel && (
+              <div className="mt-6 md:mt-8 flex items-center gap-3">
+                <Link
+                  href={slide.buttonLink}
+                  className="group inline-flex items-center gap-2 rounded-full bg-primary text-white pl-6 pr-2 py-2 text-[15px] font-semibold hover:brightness-110 active:scale-95 transition-all shadow-[0_12px_30px_-10px_rgb(var(--c-primary)/0.8)]"
+                >
+                  {slide.buttonLabel}
+                  <span className="grid place-items-center w-9 h-9 rounded-full bg-white/20 group-hover:translate-x-0.5 transition-transform">
+                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  </span>
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      {count > 1 && (
-        <>
-          {/* Bottom controls */}
-          <div className="absolute bottom-8 left-6 md:left-20 flex items-center gap-6">
-            {/* Dots */}
-            <div className="flex gap-2">
+        {count > 1 && (
+          <div className="absolute bottom-5 md:bottom-8 inset-x-6 md:inset-x-14 lg:inset-x-20 flex items-center justify-between gap-4">
+            {/* Progress pills */}
+            <div className="flex items-center gap-2" role="tablist" aria-label="Slides">
               {slides.map((s, i) => (
                 <button
                   key={s.id}
+                  role="tab"
+                  aria-selected={i === current}
                   onClick={() => goTo(i)}
                   aria-label={`Go to slide ${i + 1}`}
-                  className={`transition-all duration-300 ${
-                    i === current ? "w-8 h-[3px] bg-primary" : "w-3 h-[3px] opacity-25 hover:opacity-50"
-                  }`}
-                  style={i === current ? undefined : { backgroundColor: fg() }}
-                />
+                  className="relative h-1.5 rounded-full overflow-hidden transition-all duration-500"
+                  style={{ width: i === current ? 44 : 14, backgroundColor: fg(0.22) }}
+                >
+                  {i === current && (
+                    <span
+                      key={`${current}-${paused}`}
+                      className="absolute inset-y-0 left-0 bg-primary rounded-full"
+                      style={{
+                        width: "100%",
+                        animation: paused ? undefined : `hero-fill ${INTERVAL}ms linear both`,
+                      }}
+                    />
+                  )}
+                </button>
               ))}
             </div>
 
-            {/* Counter */}
-            <span className="font-mono text-[10px]" style={{ color: fg(0.3) }}>
-              {String(current + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}
-            </span>
+            <div className="hidden md:flex gap-2">
+              {(["chevron_left", "chevron_right"] as const).map((icon, k) => (
+                <button
+                  key={icon}
+                  onClick={() => goTo(current + (k === 0 ? -1 : 1))}
+                  aria-label={k === 0 ? "Previous slide" : "Next slide"}
+                  className="grid place-items-center w-11 h-11 rounded-full backdrop-blur-md hover:!bg-primary hover:!text-white active:scale-90 transition-all"
+                  style={{ backgroundColor: fg(0.12), color: fg(0.85) }}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{icon}</span>
+                </button>
+              ))}
+            </div>
           </div>
-
-          {/* Nav arrows */}
-          <div className="absolute bottom-6 right-6 md:right-20 flex gap-2">
-            <button
-              onClick={() => goTo((current - 1 + count) % count)}
-              aria-label="Previous slide"
-              className="w-10 h-10 border flex items-center justify-center hover:!border-primary hover:!text-primary transition-all"
-              style={{ borderColor: fg(0.25), color: fg(0.45) }}
-            >
-              <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-            </button>
-            <button
-              onClick={() => goTo((current + 1) % count)}
-              aria-label="Next slide"
-              className="w-10 h-10 border flex items-center justify-center hover:!border-primary hover:!text-primary transition-all"
-              style={{ borderColor: fg(0.25), color: fg(0.45) }}
-            >
-              <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-            </button>
-          </div>
-        </>
-      )}
+        )}
+      </div>
+      <style>{`@keyframes hero-fill{from{transform:translateX(-100%)}to{transform:none}}`}</style>
     </section>
   );
 }

@@ -77,14 +77,7 @@ body {
 }
 
 .scanline {
-  background: linear-gradient(
-    to bottom,
-    transparent 50%,
-    rgba(237, 13, 17, 0.06) 51%,
-    transparent 51%
-  );
-  background-size: 100% 4px;
-  pointer-events: none;
+  display: none;
 }
 
 .glass-panel {
@@ -93,16 +86,92 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Soft aurora wash (replaces the old hard grid). */
 .cyber-grid {
   background-image:
-    linear-gradient(rgba(237, 13, 17, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(237, 13, 17, 0.04) 1px, transparent 1px);
-  background-size: 40px 40px;
+    radial-gradient(60% 80% at 12% 0%, rgb(var(--c-primary) / 0.12), transparent 70%),
+    radial-gradient(50% 70% at 95% 100%, rgb(var(--c-accent) / 0.08), transparent 70%);
 }
 
 .glitch-hover:hover {
   box-shadow: 0 0 0 1px rgb(var(--c-primary));
 }
+
+/* ───────────── 2026 storefront layer ─────────────
+   Applies everywhere except the back office (.erp-theme): soft geometry,
+   sentence-case UI text, expressive display headings, tactile motion. */
+:root {
+  --radius-card: 20px;
+  --radius-ctl: 14px;
+}
+
+@layer base {
+  :where(body:not(:has(.erp-theme))) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, button) {
+    border-radius: var(--radius-ctl);
+  }
+}
+
+/* The old mono "terminal" labels become clean UI text. */
+body:not(:has(.erp-theme)) .font-mono {
+  font-family: var(--font-inter), Inter, sans-serif;
+  letter-spacing: 0.005em;
+  text-transform: none;
+}
+body:not(:has(.erp-theme)) :is(h1, h2, h3) {
+  font-family: var(--font-display), var(--font-inter), sans-serif;
+  text-transform: none;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+body:not(:has(.erp-theme)) .font-inter.uppercase:not(h1):not(h2):not(h3) {
+  text-transform: none;
+}
+
+/* Glass surface helpers */
+.glass {
+  background: rgb(var(--c-panel) / 0.62);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgb(var(--c-fg) / 0.09);
+}
+
+/* Bottom tab bar clearance on phones */
+.has-tabbar {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .has-tabbar {
+    padding-bottom: 0;
+  }
+}
+body:has(.erp-theme) .has-tabbar {
+  padding-bottom: 0;
+}
+
+/* Scroll-driven reveal (progressive enhancement) */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: reveal-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Cross-page view transitions */
+@view-transition { navigation: auto; }
 
 .scrollbar-none {
   scrollbar-width: none;

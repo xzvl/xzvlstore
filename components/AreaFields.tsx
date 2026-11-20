@@ -213,7 +213,7 @@ export function AreaCombobox({
       {open && !disabled && (
         <ul
           ref={listRef}
-          className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[240px] overflow-y-auto shadow-xl shadow-black/40"
+          className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[240px] overflow-y-auto shadow-xl shadow-black/40 rounded-2xl"
         >
           {loading ? (
             <li className="px-4 py-3 font-mono text-[11px] text-accent/40">Loading…</li>

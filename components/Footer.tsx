@@ -45,12 +45,12 @@ export default function Footer() {
   const logo = (mode === "dark" && branding.logoImageUrlDark) || branding.logoImageUrl;
 
   return (
-    <footer className="bg-deep border-t border-line/30 mt-16">
-      <div className="max-w-[1440px] mx-auto px-4 md:px-16 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+    <footer className="px-3 md:px-6 mt-16 md:mt-24 pb-3 md:pb-6">
+      <div className="max-w-[1440px] mx-auto rounded-[28px] md:rounded-[40px] bg-deep ring-1 ring-line/15 px-6 md:px-14 pt-10 md:pt-14 pb-6 md:pb-8 cyber-grid">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-8">
           {/* Brand */}
-          <div>
-            <p className="font-inter font-black text-[24px] uppercase tracking-tight mb-4">
+          <div className="md:col-span-5">
+            <p className="font-display font-extrabold text-[28px] tracking-tight mb-4">
               {logo ? (
                 <span className="relative block h-14 w-44">
                   <Image src={logo} alt="xzvl.store" fill sizes="176px" className="object-contain object-left" />
@@ -63,31 +63,29 @@ export default function Footer() {
                 </>
               )}
             </p>
-            <p className="font-mono text-[11px] text-accent/50 leading-relaxed max-w-xs whitespace-pre-line">
+            <p className="text-[15px] text-fg/60 leading-relaxed max-w-sm whitespace-pre-line">
               {footer.description}
             </p>
             {branding.websiteEmail && (
               <a
                 href={`mailto:${branding.websiteEmail}`}
-                className="inline-flex items-center gap-1.5 font-mono text-[11px] text-accent/50 hover:text-primary transition-colors mt-3"
+                className="inline-flex items-center gap-2 rounded-full bg-fg/[0.07] hover:bg-primary hover:text-white px-4 py-2 text-[13px] text-fg/80 transition-colors mt-5"
               >
-                <span className="material-symbols-outlined text-[14px]">mail</span>
+                <span className="material-symbols-outlined text-[16px]">mail</span>
                 {branding.websiteEmail}
               </a>
             )}
           </div>
 
           {/* Links */}
-          <div>
-            <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-primary mb-4">
-              Shop
-            </p>
-            <ul className="space-y-2.5">
+          <div className="md:col-span-3 md:col-start-7">
+            <p className="text-[12px] font-semibold text-fg/40 mb-4">Shop</p>
+            <ul className="space-y-1">
               {footer.navLinks.map((link, i) => (
                 <li key={`${link.href}-${i}`}>
                   <Link
                     href={link.href}
-                    className="font-mono text-[12px] text-fg/50 hover:text-primary transition-colors tracking-wide"
+                    className="inline-block py-1.5 text-[15px] text-fg/75 hover:text-primary transition-colors"
                   >
                     {link.label}
                   </Link>
@@ -97,11 +95,9 @@ export default function Footer() {
           </div>
 
           {/* Social */}
-          <div>
-            <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-primary mb-4">
-              Follow Us
-            </p>
-            <div className="flex gap-3">
+          <div className="md:col-span-3">
+            <p className="text-[12px] font-semibold text-fg/40 mb-4">Follow us</p>
+            <div className="flex flex-wrap gap-2">
               {footer.socialLinks.map((s, i) => (
                 <a
                   key={`${s.url}-${i}`}
@@ -109,30 +105,24 @@ export default function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={SOCIAL_LABELS[s.platform]}
-                  className="w-9 h-9 border border-line/50 flex items-center justify-center text-fg/40 hover:text-primary hover:border-primary transition-all"
+                  className="w-11 h-11 rounded-full bg-fg/[0.07] flex items-center justify-center text-fg/70 hover:bg-primary hover:text-white active:scale-90 transition-all"
                 >
                   {SOCIAL_ICONS[s.platform]}
                 </a>
               ))}
             </div>
             {footer.socialNote && (
-              <p className="font-mono text-[10px] text-accent/30 mt-6 leading-relaxed">
-                {footer.socialNote}
-              </p>
+              <p className="text-[12px] text-fg/40 mt-5 leading-relaxed">{footer.socialNote}</p>
             )}
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-line/20 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="font-mono text-[10px] tracking-widest text-fg/20 uppercase">
-            {footer.bottomText}
-          </p>
+        <div className="mt-10 pt-6 border-t border-fg/10 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <p className="text-[12px] text-fg/40">{footer.bottomText}</p>
           {footer.bottomTagline && (
-            <div className="flex gap-1 items-center">
+            <div className="flex gap-2 items-center">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              <p className="font-mono text-[10px] text-fg/15 uppercase tracking-widest">
-                {footer.bottomTagline}
-              </p>
+              <p className="text-[12px] text-fg/40">{footer.bottomTagline}</p>
             </div>
           )}
         </div>

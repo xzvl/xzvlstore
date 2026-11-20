@@ -30,22 +30,24 @@ export default function SearchBar({
   return (
     <form
       onSubmit={handleSubmit}
-      className={`flex items-center gap-2 border border-line/40 focus-within:border-primary bg-panel px-3 py-2 transition-colors ${className}`}
+      role="search"
+      className={`flex items-center gap-2 rounded-full border border-line/40 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15 bg-panel pl-4 pr-1.5 py-1.5 transition-all ${className}`}
     >
-      <span className="material-symbols-outlined text-fg/40" style={{ fontSize: 18 }}>
+      <span className="material-symbols-outlined text-fg/45" style={{ fontSize: 20 }}>
         search
       </span>
       <input
-        type="text"
+        type="search"
+        enterKeyHint="search"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder="Search products..."
+        placeholder="Search blades, launchers, bundles…"
         autoFocus={autoFocus}
-        className="flex-1 bg-transparent font-mono text-[13px] text-fg placeholder:text-fg/30 outline-none"
+        className="flex-1 min-w-0 bg-transparent text-[15px] text-fg placeholder:text-fg/35 outline-none py-1.5"
       />
       <button
         type="submit"
-        className="font-mono text-[10px] tracking-widest uppercase text-primary hover:underline shrink-0"
+        className="rounded-full bg-primary text-white text-[13px] font-semibold px-4 py-2 hover:brightness-110 active:scale-95 transition-all shrink-0"
       >
         Search
       </button>

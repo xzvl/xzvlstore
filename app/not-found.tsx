@@ -53,7 +53,7 @@ export default function NotFound() {
               </Link>
               <Link
                 href="/collection/all"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
               >
                 View All Products
               </Link>

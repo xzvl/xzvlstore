@@ -142,7 +142,7 @@ export default function SearchFilters({
               min={0}
               defaultValue={minPrice}
               placeholder="Min"
-              className="w-full bg-panel border border-line/40 px-2 py-1.5 font-mono text-[12px] text-fg outline-none focus:border-primary"
+              className="w-full bg-panel border border-line/40 px-2 py-1.5 font-mono text-[12px] text-fg outline-none focus:border-primary rounded-2xl"
             />
             <span className="text-fg/30">-</span>
             <input
@@ -151,12 +151,12 @@ export default function SearchFilters({
               min={0}
               defaultValue={maxPrice}
               placeholder="Max"
-              className="w-full bg-panel border border-line/40 px-2 py-1.5 font-mono text-[12px] text-fg outline-none focus:border-primary"
+              className="w-full bg-panel border border-line/40 px-2 py-1.5 font-mono text-[12px] text-fg outline-none focus:border-primary rounded-2xl"
             />
           </div>
           <button
             type="submit"
-            className="w-full py-1.5 border border-line/50 font-mono text-[10px] tracking-widest uppercase text-fg/60 hover:border-primary hover:text-primary transition-all"
+            className="w-full py-1.5 border border-line/50 font-mono text-[10px] tracking-widest uppercase text-fg/60 hover:border-primary hover:text-primary transition-all rounded-2xl"
           >
             Apply
           </button>

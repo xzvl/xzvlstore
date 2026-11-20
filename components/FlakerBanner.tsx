@@ -23,7 +23,7 @@ export default function FlakerBanner({ className = "mb-8" }: { className?: strin
       </div>
       <Link
         href="/account"
-        className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 border border-amber-500/40 text-amber-400 font-mono text-[10px] tracking-widest uppercase hover:bg-amber-500/10 transition-colors whitespace-nowrap"
+        className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 border border-amber-500/40 text-amber-400 font-mono text-[10px] tracking-widest uppercase hover:bg-amber-500/10 transition-colors whitespace-nowrap rounded-2xl"
       >
         View Details
         <span className="material-symbols-outlined text-[14px]">arrow_forward</span>

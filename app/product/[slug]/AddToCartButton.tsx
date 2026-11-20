@@ -120,7 +120,7 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       <div className="flex flex-col gap-3">
         <button
           disabled
-          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-line/50 text-fg/30 cursor-not-allowed flex items-center justify-center gap-3"
+          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-line/50 text-fg/30 cursor-not-allowed flex items-center justify-center gap-3 rounded-2xl"
         >
           <span className="material-symbols-outlined text-[18px]">block</span>
           Currently Unavailable
@@ -135,7 +135,7 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       <div className="flex flex-col gap-3">
         <button
           disabled
-          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-violet-400/40 text-violet-400/70 cursor-not-allowed flex items-center justify-center gap-3"
+          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-violet-400/40 text-violet-400/70 cursor-not-allowed flex items-center justify-center gap-3 rounded-2xl"
         >
           <span className="material-symbols-outlined text-[18px]">package_2</span>
           Bundle Only
@@ -149,7 +149,7 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       <div className="flex flex-col gap-3">
         <button
           disabled
-          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-red-500/40 text-red-400/70 cursor-not-allowed flex items-center justify-center gap-3"
+          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-red-500/40 text-red-400/70 cursor-not-allowed flex items-center justify-center gap-3 rounded-2xl"
         >
           <span className="material-symbols-outlined text-[18px]">gpp_bad</span>
           Account Blocked
@@ -163,7 +163,7 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       <div className="flex flex-col gap-3">
         <button
           disabled
-          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-line/50 text-fg/30 cursor-not-allowed flex items-center justify-center gap-3"
+          className="w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase bg-panel border border-line/50 text-fg/30 cursor-not-allowed flex items-center justify-center gap-3 rounded-2xl"
         >
           <span className="material-symbols-outlined text-[18px]">block</span>
           Currently Unavailable
@@ -178,10 +178,10 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       {!isPreOrder && (
         <div className="flex items-center gap-0">
           <span className="font-mono text-[10px] tracking-widest uppercase text-accent/40 w-16">Qty</span>
-          <div className="flex items-center border border-line/50">
+          <div className="flex items-center border border-line/40 bg-panel rounded-full p-0.5">
             <button
               onClick={() => setQty((q) => Math.max(1, q - 1))}
-              className="w-10 h-10 flex items-center justify-center text-fg/50 hover:text-primary transition-colors"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-fg/70 hover:bg-fg/10 active:scale-90 transition-all"
             >
               <span className="material-symbols-outlined text-[18px]">remove</span>
             </button>
@@ -189,7 +189,7 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
             <button
               onClick={handleIncrement}
               disabled={remaining != null && qty >= remaining}
-              className="w-10 h-10 flex items-center justify-center text-fg/50 hover:text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-fg/70 hover:bg-fg/10 active:scale-90 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
             </button>
@@ -224,20 +224,29 @@ export default function AddToCartButton({ product }: { product: StoreProduct }) 
       )}
 
       {/* Add to cart */}
-      <button
-        onClick={handleAdd}
-        disabled={atStockLimit}
-        className={`w-full py-4 font-mono text-[12px] tracking-[0.2em] uppercase transition-all flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed ${
-          added
-            ? "bg-panel border border-primary text-primary"
-            : "bg-primary text-white hover:brightness-110 active:scale-[0.98]"
-        }`}
-      >
-        <span className="material-symbols-outlined text-[18px]">
-          {added ? "check" : product.pre_order ? "schedule" : "shopping_cart"}
-        </span>
-        {added ? "Added to Cart!" : product.pre_order ? "Pre-Order" : "Add to Cart"}
-      </button>
+      {/* Phone: pinned to the bottom as a floating buy bar (tab bar is hidden on product pages). */}
+      <div className="max-md:fixed max-md:inset-x-3 max-md:bottom-[max(12px,env(safe-area-inset-bottom))] max-md:z-[110] max-md:glass max-md:rounded-[26px] max-md:p-2 max-md:pl-5 max-md:shadow-[0_12px_40px_-8px_rgba(0,0,0,0.5)] flex items-center gap-3">
+        <div className="md:hidden shrink-0 leading-tight">
+          <p className="text-[11px] text-fg/50">{isPreOrder ? "Pre-order" : qty > 1 ? `Total · ${qty}×` : "Price"}</p>
+          <p className="text-[18px] font-bold text-fg tabular-nums">
+            ₱{((product.sale_price ?? product.price) * (isPreOrder ? 1 : qty)).toLocaleString()}
+          </p>
+        </div>
+        <button
+          onClick={handleAdd}
+          disabled={atStockLimit}
+          className={`flex-1 rounded-full py-4 text-[16px] font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed shadow-[0_12px_30px_-10px_rgb(var(--c-primary)/0.8)] ${
+            added
+              ? "bg-green-500 text-white"
+              : "bg-primary text-white hover:brightness-110 active:scale-[0.98]"
+          }`}
+        >
+          <span className={`material-symbols-outlined text-[20px] ${added ? "animate-pop" : ""}`}>
+            {added ? "check" : product.pre_order ? "schedule" : "shopping_bag"}
+          </span>
+          {added ? "Added to cart" : product.pre_order ? "Pre-order" : "Add to cart"}
+        </button>
+      </div>
     </div>
   );
 }

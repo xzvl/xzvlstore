@@ -4,30 +4,19 @@ import { useRef, useState, useCallback } from "react";
 import type { StoreProduct } from "@/lib/store-types";
 import ProductCard from "@/components/ProductCard";
 
+// Phone/small-tablet swipe rail: ~2.3 cards visible so the next one peeks in,
+// with a progress pill below.
 export default function MobileProductCarousel({ products }: { products: StoreProduct[] }) {
   const n = products.length;
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [progress, setProgress] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onScroll = useCallback(() => {
-    if (!scrollRef.current) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const cardW = el.scrollWidth / n;
-      const idx = Math.round(el.scrollLeft / cardW);
-      setActiveIdx(Math.max(0, Math.min(idx, n - 1)));
-    }, 80);
-  }, [n]);
-
-  const goTo = useCallback((idx: number) => {
-    if (!scrollRef.current) return;
-    const cardW = scrollRef.current.scrollWidth / n;
-    scrollRef.current.scrollTo({ left: cardW * idx, behavior: "smooth" });
-    setActiveIdx(idx);
-  }, [n]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setProgress(max > 0 ? el.scrollLeft / max : 0);
+  }, []);
 
   if (n === 0) return null;
 
@@ -36,29 +25,20 @@ export default function MobileProductCarousel({ products }: { products: StorePro
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-2 scrollbar-none"
+        className="flex overflow-x-auto snap-x snap-mandatory gap-3 -mx-4 px-4 pb-2 scrollbar-none scroll-pl-4"
       >
         {products.map((p) => (
-          <div key={p.id} className="snap-start flex-shrink-0 w-[calc(50%-6px)]">
+          <div key={p.id} className="snap-start flex-shrink-0 w-[43%] min-[480px]:w-[30%]">
             <ProductCard product={p} />
           </div>
         ))}
       </div>
 
-      {/* Dot indicators */}
-      <div className="flex justify-center gap-2 mt-4">
-        {products.map((_, i) => (
-          <button
-            key={i}
-            onClick={() => goTo(i)}
-            aria-label={`Go to slide ${i + 1}`}
-            className={`transition-all duration-300 ${
-              i === activeIdx
-                ? "w-8 h-[3px] bg-primary"
-                : "w-3 h-[3px] bg-line/60 hover:bg-line"
-            }`}
-          />
-        ))}
+      <div className="mx-auto mt-4 h-1 w-24 rounded-full bg-fg/10 overflow-hidden" aria-hidden>
+        <div
+          className="h-full w-1/3 rounded-full bg-primary transition-transform duration-150"
+          style={{ transform: `translateX(${progress * 200}%)` }}
+        />
       </div>
     </div>
   );

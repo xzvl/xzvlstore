@@ -65,7 +65,7 @@ export default async function PreOrderCollectionPage() {
     <>
       <Header />
       <main className="bg-canvas min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12">
           <BlockedBanner className="mt-6 mb-0" />
         </div>
         {/* Hero */}
@@ -88,7 +88,7 @@ export default async function PreOrderCollectionPage() {
         </section>
 
         {/* Products */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-12">
+        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12">
           {products.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <span className="material-symbols-outlined text-[64px] text-line/30 mb-6">
@@ -102,7 +102,7 @@ export default async function PreOrderCollectionPage() {
               </p>
               <a
                 href="/collection/all"
-                className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all"
+                className="inline-flex items-center gap-2 px-6 py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
               >
                 View All Products
               </a>

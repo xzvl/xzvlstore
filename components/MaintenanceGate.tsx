@@ -76,7 +76,7 @@ function MaintenancePage() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={SOCIAL_LABELS[s.platform]}
-                className="w-9 h-9 border border-line/50 flex items-center justify-center text-fg/40 hover:text-primary hover:border-primary transition-all"
+                className="w-9 h-9 border border-line/50 flex items-center justify-center text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
               >
                 {SOCIAL_ICONS[s.platform]}
               </a>

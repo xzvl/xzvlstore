@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart-context";
 import { getSiteContent, isMaintenanceForced } from "@/lib/get-site-content";
 import { SiteContentProvider } from "@/components/SiteContentProvider";
 import MaintenanceGate from "@/components/MaintenanceGate";
 import HoldPreOrderReminder from "@/components/HoldPreOrderReminder";
+import MobileTabBar from "@/components/MobileTabBar";
 import MessengerChat from "@/components/MessengerChat";
 import { THEME_INIT_SCRIPT, themeCss } from "@/lib/theme";
 
@@ -13,6 +14,13 @@ const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const display = Bricolage_Grotesque({
+  weight: ["500", "600", "700", "800"],
+  subsets: ["latin"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -51,7 +59,7 @@ export default async function RootLayout({
     <html
       lang="en"
       data-theme={siteContent.colors.defaultMode}
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${display.variable}`}
       // The init script may switch data-theme to the visitor's saved mode before hydration.
       suppressHydrationWarning
     >
@@ -64,11 +72,11 @@ export default async function RootLayout({
         />
       </head>
       <body className="overflow-x-clip">
-        <div className="fixed inset-0 scanline z-[100] pointer-events-none" />
         <CartProvider>
           <SiteContentProvider value={siteContent}>
             <MaintenanceGate forced={isMaintenanceForced()}>
-              {children}
+              <div className="has-tabbar">{children}</div>
+              <MobileTabBar />
               <HoldPreOrderReminder />
               <MessengerChat />
             </MaintenanceGate>

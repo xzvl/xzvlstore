@@ -131,7 +131,7 @@ export default function ProductTeaserCarousel({
       {/* Prev arrow */}
       <button
         onClick={goPrev}
-        className="absolute left-0 top-[40%] -translate-y-1/2 -translate-x-5 z-10 w-10 h-10 bg-panel border border-line/40 hidden md:flex items-center justify-center text-fg/50 hover:border-primary hover:text-primary transition-all"
+        className="absolute left-0 top-[40%] -translate-y-1/2 -translate-x-5 z-10 w-11 h-11 rounded-full glass shadow-lg hidden md:flex items-center justify-center text-fg/80 hover:bg-primary hover:text-white active:scale-90 transition-all"
         aria-label="Previous"
       >
         <span className="material-symbols-outlined text-[18px]">chevron_left</span>
@@ -140,7 +140,7 @@ export default function ProductTeaserCarousel({
       {/* Next arrow */}
       <button
         onClick={goNext}
-        className="absolute right-0 top-[40%] -translate-y-1/2 translate-x-5 z-10 w-10 h-10 bg-panel border border-line/40 hidden md:flex items-center justify-center text-fg/50 hover:border-primary hover:text-primary transition-all"
+        className="absolute right-0 top-[40%] -translate-y-1/2 translate-x-5 z-10 w-11 h-11 rounded-full glass shadow-lg hidden md:flex items-center justify-center text-fg/80 hover:bg-primary hover:text-white active:scale-90 transition-all"
         aria-label="Next"
       >
         <span className="material-symbols-outlined text-[18px]">chevron_right</span>
@@ -183,10 +183,8 @@ export default function ProductTeaserCarousel({
               setPos(VISIBLE + i);
             }}
             aria-label={`Go to slide ${i + 1}`}
-            className={`transition-all duration-300 ${
-              i === dotIdx
-                ? "w-8 h-[3px] bg-primary"
-                : "w-3 h-[3px] bg-line/60 hover:bg-line"
+            className={`h-1.5 rounded-full transition-all duration-300 ${
+              i === dotIdx ? "w-7 bg-primary" : "w-1.5 bg-fg/25 hover:bg-fg/40"
             }`}
           />
         ))}
@@ -209,7 +207,7 @@ function CarouselCard({ product, kind }: { product: StoreProduct; kind: Kind }) 
   return (
     <Link
       href={href}
-      className="group block relative overflow-hidden border border-line/30 hover:border-primary/60 transition-all"
+      className="group block relative overflow-hidden rounded-[24px] ring-1 ring-line/20 hover:ring-primary/60 transition-all"
       style={{ aspectRatio: "3/3" }}
     >
       {img ? (
@@ -232,21 +230,21 @@ function CarouselCard({ product, kind }: { product: StoreProduct; kind: Kind }) 
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
 
       {/* Info */}
-      <div className="absolute bottom-0 left-0 right-0 p-3 md:p-4">
-        <p className="font-mono text-[8px] md:text-[9px] tracking-[0.2em] uppercase text-primary mb-1">
+      <div className="absolute bottom-0 left-0 right-0 p-4 md:p-5">
+        <p className="inline-block rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold leading-none text-white mb-2">
           {badgeLabel}
         </p>
-        <p className="font-inter font-bold text-[12px] md:text-[13px] text-white leading-tight line-clamp-2">
+        <p className="font-inter font-semibold text-[14px] md:text-[15px] text-white leading-tight line-clamp-2">
           {product.name}
         </p>
-        <p className="font-mono text-[11px] md:text-[12px] text-white/70 mt-1">
+        <p className="text-[13px] md:text-[14px] font-medium text-white/80 mt-1 tabular-nums">
           ₱{(product.sale_price ?? product.price).toLocaleString()}
         </p>
       </div>
 
       {/* Hover CTA */}
       <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
-        <span className="font-mono text-[8px] bg-primary text-white px-2 py-1 tracking-widest uppercase">
+        <span className="rounded-full text-[11px] font-semibold bg-white text-black px-3 py-1.5">
           {ctaLabel}
         </span>
       </div>

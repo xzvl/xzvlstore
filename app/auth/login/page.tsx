@@ -71,7 +71,7 @@ function LoginPageInner() {
         </div>
 
         {/* Card */}
-        <div className="bg-canvas border border-line/50 p-8 space-y-5">
+        <div className="bg-canvas border border-line/50 p-8 space-y-5 rounded-2xl">
           {/* OAuth */}
           <div className="space-y-3">
             <button

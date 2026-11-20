@@ -73,7 +73,20 @@ const config: Config = {
         "margin-desktop": "64px",
         gutter: "24px",
       },
+      borderRadius: {
+        card: "20px",
+        ctl: "14px",
+      },
       keyframes: {
+        "sheet-up": {
+          from: { opacity: "0", transform: "translateY(100%)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        pop: {
+          "0%": { transform: "scale(1)" },
+          "40%": { transform: "scale(1.18)" },
+          "100%": { transform: "scale(1)" },
+        },
         "fade-up": {
           from: { opacity: "0", transform: "translateY(24px)" },
           to: { opacity: "1", transform: "translateY(0)" },
@@ -91,9 +104,12 @@ const config: Config = {
         "fade-up": "fade-up 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) both",
         "fade-in": "fade-in 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) both",
         blink: "blink 1s step-start infinite",
+        "sheet-up": "sheet-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both",
+        pop: "pop 0.35s cubic-bezier(0.22, 1, 0.36, 1)",
       },
       fontFamily: {
         inter: ["var(--font-inter)", "Inter", "sans-serif"],
+        display: ["var(--font-display)", "var(--font-inter)", "sans-serif"],
         mono: ["var(--font-jetbrains)", "JetBrains Mono", "monospace"],
       },
     },

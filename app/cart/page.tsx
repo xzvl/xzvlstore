@@ -22,7 +22,7 @@ export default function CartPage() {
     <>
       <Header />
       <main className="bg-canvas min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16 py-12">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12">
           {/* Page title */}
           <div className="mb-10">
             <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">
@@ -122,10 +122,10 @@ function CartItem({
   }
 
   return (
-    <div className="flex gap-4 bg-panel border border-line/25 p-4">
+    <div className="flex gap-4 bg-panel border border-line/25 p-4 rounded-2xl">
       {/* Image */}
       <Link href={href} className="shrink-0">
-        <div className="relative w-20 h-20 bg-canvas border border-line/20 overflow-hidden">
+        <div className="relative w-20 h-20 bg-canvas border border-line/20 overflow-hidden rounded-2xl">
           <Image
             src={item.image}
             alt={item.name}
@@ -178,7 +178,7 @@ function CartItem({
         {/* Controls */}
         <div className="flex flex-col gap-1 mt-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center border border-line/40">
+            <div className="flex items-center border border-line/40 rounded-2xl">
               <button
                 onClick={() => onQtyChange(item.qty - 1)}
                 className="w-8 h-8 flex items-center justify-center text-fg/40 hover:text-primary transition-colors"
@@ -267,7 +267,7 @@ function OrderSummary({ total, count }: { total: number; count: number }) {
   const shipping = useCartShipping(total);
   const fee = shipping.quote.quote?.fee ?? null;
   return (
-    <div className="sticky top-20 bg-panel border border-line/25 p-6 space-y-5">
+    <div className="sticky top-20 bg-panel border border-line/25 p-6 space-y-5 rounded-2xl">
       <h2 className="font-inter font-bold text-[16px] uppercase text-fg">
         Order Summary
       </h2>
@@ -308,7 +308,7 @@ function OrderSummary({ total, count }: { total: number; count: number }) {
       {isBlocked ? (
         <button
           disabled
-          className="flex items-center justify-center gap-3 w-full py-4 bg-panel border border-red-500/40 text-red-400/70 font-mono text-[11px] tracking-[0.2em] uppercase cursor-not-allowed"
+          className="flex items-center justify-center gap-3 w-full py-4 bg-panel border border-red-500/40 text-red-400/70 font-mono text-[11px] tracking-[0.2em] uppercase cursor-not-allowed rounded-2xl"
         >
           <span className="material-symbols-outlined text-[16px]">gpp_bad</span>
           Account Blocked
@@ -325,7 +325,7 @@ function OrderSummary({ total, count }: { total: number; count: number }) {
 
       <Link
         href="/collection/new-releases"
-        className="flex items-center justify-center gap-2 w-full py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all"
+        className="flex items-center justify-center gap-2 w-full py-3 border border-line/40 font-mono text-[10px] tracking-widest uppercase text-fg/40 hover:text-primary hover:border-primary transition-all rounded-2xl"
       >
         Continue Shopping
       </Link>

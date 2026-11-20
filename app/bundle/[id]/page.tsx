@@ -92,7 +92,7 @@ export default async function BundlePage({
       <Header />
       <main className="bg-canvas min-h-screen">
         {/* Breadcrumb */}
-        <div className="max-w-[1440px] mx-auto px-4 md:px-16 pt-6">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 pt-6">
           <BlockedBanner className="mb-6" />
           <div className="flex items-center gap-2 font-mono text-[10px] text-fg/30 tracking-widest uppercase">
             <Link href="/" className="hover:text-primary transition-colors">Home</Link>
@@ -104,7 +104,7 @@ export default async function BundlePage({
         </div>
 
         {/* Bundle detail */}
-        <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-10">
+        <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-10">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16">
 
             {/* Left: Images */}
@@ -168,12 +168,12 @@ export default async function BundlePage({
                 <p className="font-mono text-[10px] tracking-widest uppercase text-accent/40">
                   What&apos;s Included
                 </p>
-                <ul className="flex flex-col border border-line/20 divide-y divide-line/20">
+                <ul className="flex flex-col border border-line/20 divide-y divide-line/20 rounded-2xl">
                   {bundle.components.map((c) => {
                     const thumb = c.image ? sizedImageUrl(c.image, "thumbnail") ?? c.image : null;
                     const content = (
                       <>
-                        <div className="shrink-0 w-14 h-14 bg-white border border-line/20 overflow-hidden flex items-center justify-center">
+                        <div className="shrink-0 w-14 h-14 bg-white border border-line/20 overflow-hidden flex items-center justify-center rounded-2xl">
                           {thumb ? (
                             <img src={thumb} alt={c.name} className="w-full h-full object-contain p-1" />
                           ) : (
@@ -208,7 +208,7 @@ export default async function BundlePage({
               </div>
 
               {/* Shipping note */}
-              <div className="border border-line/20 p-4 space-y-2">
+              <div className="border border-line/20 p-4 space-y-2 rounded-2xl">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-primary">local_shipping</span>
                   <span className="font-mono text-[11px] text-fg/50">Shipping available nationwide (Philippines)</span>
@@ -228,7 +228,7 @@ export default async function BundlePage({
 
         {/* More bundles */}
         {otherBundles.length > 0 && (
-          <section className="max-w-[1440px] mx-auto px-4 md:px-16 py-12 border-t border-line/20">
+          <section className="max-w-[1440px] mx-auto px-4 md:px-8 lg:px-12 py-12 border-t border-line/20">
             <div className="mb-6">
               <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-primary mb-1.5">// Save More</p>
               <h2 className="font-inter font-black text-[24px] uppercase text-fg">More Bundles</h2>

@@ -50,7 +50,7 @@ export default function SignupPage() {
   if (done) {
     return (
       <div className="min-h-screen bg-deep flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md bg-canvas border border-line/50 p-8 text-center space-y-4">
+        <div className="w-full max-w-md bg-canvas border border-line/50 p-8 text-center space-y-4 rounded-2xl">
           <span className="material-symbols-outlined text-[40px] text-primary">mark_email_unread</span>
           <h2 className="font-inter font-black text-[22px] uppercase text-fg">Check your email</h2>
           <p className="font-mono text-[12px] text-accent/60 leading-relaxed">
@@ -75,7 +75,7 @@ export default function SignupPage() {
           </Link>
         </div>
 
-        <div className="bg-canvas border border-line/50 p-8 space-y-5">
+        <div className="bg-canvas border border-line/50 p-8 space-y-5 rounded-2xl">
           {/* OAuth */}
           <div className="space-y-3">
             <button
