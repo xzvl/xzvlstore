@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { cx } from "./cx";
 
@@ -31,20 +32,46 @@ export function ActionMenu({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu is portalled to <body> with fixed coordinates so it floats over the page
+  // instead of being clipped by (or stretching) a card / table that has overflow set.
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null);
   const menuId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const flipUp = window.innerHeight - r.bottom < 260 && r.top > window.innerHeight - r.bottom;
+    setPos({
+      ...(flipUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+      ...(align === "right" ? { right: Math.max(8, window.innerWidth - r.right) } : { left: Math.max(8, r.left) }),
+    });
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
+    const close = () => setOpen(false);
     const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!rootRef.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
-    rootRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
-    return () => document.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
 
+  useEffect(() => {
+    if (open && pos) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+  }, [open, pos]);
+
   const onMenuKey = (e: React.KeyboardEvent) => {
-    const els = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
+    const els = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
     const i = els.indexOf(document.activeElement as HTMLElement);
     if (e.key === "ArrowDown") { e.preventDefault(); els[(i + 1) % els.length]?.focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); els[(i - 1 + els.length) % els.length]?.focus(); }
@@ -73,14 +100,15 @@ export function ActionMenu({
       >
         <span className="material-symbols-outlined text-[18px]" aria-hidden>{icon}</span>
       </button>
-      {open && (
+      {open && pos && createPortal(
         <div
+          ref={menuRef}
+          style={pos}
           id={menuId}
           role="menu"
           aria-label={label}
           className={cx(
-            "absolute z-40 mt-1 min-w-48 rounded-lg border border-line/40 bg-panel p-1 shadow-xl animate-fade-in",
-            align === "right" ? "right-0" : "left-0"
+            "fixed z-[60] min-w-48 max-w-[calc(100vw-1rem)] rounded-lg border border-line/40 bg-panel p-1 shadow-xl animate-fade-in"
           )}
         >
           {items.map((it, i) =>
@@ -103,7 +131,8 @@ export function ActionMenu({
               </button>
             )
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
