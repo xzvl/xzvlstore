@@ -1,8 +1,10 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { NextRequest, NextResponse } from "next/server";
+import { activeSalePrice } from "@/lib/sale";
 import { supabase } from "@/lib/supabase";
 
 const PRODUCT_FIELDS =
-  "id, slug, name, price, sale_price, stock, image, main_image, gallery_images, social_image, pre_order, pre_order_note, down_payment_required, down_payment_price, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
+  "id, slug, name, price, sale_price, sale_start, sale_end, stock, image, main_image, gallery_images, social_image, pre_order, pre_order_note, down_payment_required, down_payment_price, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
 
 function mapProduct(p: Record<string, unknown>) {
   return {
@@ -10,7 +12,7 @@ function mapProduct(p: Record<string, unknown>) {
     slug: (p.slug as string | null) || (p.name as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
     name: p.name,
     price: p.price,
-    sale_price: (p.sale_price as number | null) ?? null,
+    sale_price: activeSalePrice(p),
     stock: (p.stock as number | null) ?? undefined,
     max_purchase_enabled: (p.max_purchase_enabled as boolean | null) ?? false,
     max_purchase_limit: (p.max_purchase_limit as number | null) ?? null,
@@ -41,6 +43,7 @@ export async function GET(request: NextRequest) {
     .from("products")
     .select(PRODUCT_FIELDS)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .order("sort_order", { ascending: true });
 
   if (preOrder === "true") {

@@ -1,37 +1,50 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { ResolvedBundle } from "@/lib/bundle-types";
 import { BUNDLE_BLOCKED_REASON, blocksBundle, percentOff } from "@/lib/bundle-types";
 import { reorderVisible } from "@/lib/reorder";
 import { sizedImageUrl } from "@/lib/image-sizes";
-import { TogglePill } from "../products/_form";
-import { SkeletonRows } from "@/components/Skeleton";
+import { ToggleRow } from "../products/_form";
+import {
+  ActionMenu,
+  Alert,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  PageHeader,
+  SkeletonRows,
+  StatusBadge,
+  cx,
+  useToast,
+} from "@/components/admin/ui";
 
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
 
 const isBlocked = (b: ResolvedBundle) => b.components.some(blocksBundle);
 
-const stockClass =(n: number) => (n === 0 ? "text-red-400" : n <= 5 ? "text-yellow-400" : "text-green-400");
+const stockClass = (n: number) => (n === 0 ? "text-danger" : n <= 5 ? "text-warning" : "text-success");
 
 function BundleThumb({ b, size }: { b: ResolvedBundle; size: number }) {
   const src = b.image || b.components[0]?.image || null;
   return (
-    <div className="relative flex-shrink-0 bg-deep border border-line/20 overflow-hidden rounded-md" style={{ width: size, height: size }}>
+    <div className="relative flex-shrink-0 overflow-hidden rounded-md border border-line/20 bg-deep" style={{ width: size, height: size }}>
       {src ? (
         <Image
           src={sizedImageUrl(src, "small") ?? src}
-          alt={b.name}
+          alt=""
           fill
           sizes={`${size}px`}
           className="object-cover"
           onError={(e) => { if (e.currentTarget.src !== src) e.currentTarget.src = src; }}
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <span className="material-symbols-outlined text-[16px] text-accent/40">package_2</span>
+        <div className="flex h-full w-full items-center justify-center">
+          <span className="material-symbols-outlined text-[18px] text-accent/40" aria-hidden>package_2</span>
         </div>
       )}
     </div>
@@ -55,15 +68,10 @@ function QuickEditModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const priceNum = Number(price);
   const invalid = name.trim() === "" || price.trim() === "" || !Number.isFinite(priceNum) || priceNum < 0;
   const discount = bundle.regular_total - (Number.isFinite(priceNum) ? priceNum : 0);
+  const dirty = name !== bundle.name || price !== String(bundle.price) || active !== (bundle.status === "active");
 
   const save = async () => {
     if (invalid) return;
@@ -80,74 +88,59 @@ function QuickEditModal({
     setSaving(false);
   };
 
-  const label = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1 tracking-wider font-medium";
-  const field = "w-full bg-deep border border-line/40 text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-panel border border-line/40 rounded-lg" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-line/30 px-5 py-3">
-          <div>
-            <p className="tabular-nums text-[13px] font-semibold text-fg">Quick Edit</p>
-            <p className="tabular-nums text-[11px] text-accent/60">{bundle.components.length} products · Regular {peso(bundle.regular_total)}</p>
+    <Modal
+      open
+      onClose={onClose}
+      title="Quick edit"
+      description={`${bundle.components.length} products · Regular ${peso(bundle.regular_total)}`}
+      dirty={dirty}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} className="max-sm:w-full">Cancel</Button>
+          <Button onClick={save} loading={saving} disabled={invalid} className="max-sm:w-full">{saving ? "Saving…" : "Save"}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex gap-4">
+          <BundleThumb b={bundle} size={96} />
+          <div className="min-w-0 flex-1 space-y-3">
+            <Input label="Bundle name" required value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <Input
+              label="Bundle price (₱)"
+              required
+              type="number"
+              min={0}
+              step="0.01"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              helper={discount >= 0 ? `${peso(discount)} off the regular total` : `${peso(-discount)} above the regular total`}
+            />
           </div>
-          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center text-accent/60 hover:text-primary transition-colors" title="Close">
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
         </div>
 
-        <div className="p-5 space-y-4">
-          <div className="flex gap-4">
-            <BundleThumb b={bundle} size={96} />
-            <div className="flex-1 min-w-0 space-y-3">
-              <div>
-                <label className={label} htmlFor="qe-name">Bundle Name</label>
-                <input id="qe-name" value={name} onChange={(e) => setName(e.target.value)} className={field} autoFocus />
-              </div>
-              <div>
-                <label className={label} htmlFor="qe-price">Bundle Price</label>
-                <input id="qe-price" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
-                <p className={`tabular-nums text-[10px] mt-1 ${discount >= 0 ? "text-green-400" : "text-red-400"}`}>
-                  {discount >= 0 ? `${peso(discount)} off` : `${peso(-discount)} above regular total`}
-                </p>
-              </div>
-            </div>
-          </div>
+        <ToggleRow
+          active={active && !blocked}
+          onClick={() => setActive((v) => !v)}
+          disabled={blocked}
+          title="Enabled"
+          subtitle={blocked ? BUNDLE_BLOCKED_REASON : "Show this bundle on the store"}
+        />
 
-          <TogglePill
-            active={active && !blocked}
-            onClick={() => setActive((v) => !v)}
-            disabled={blocked}
-            title="Enabled"
-            subtitle={blocked ? BUNDLE_BLOCKED_REASON : "Show this bundle on the store"}
-            activeClass="border-green-400/50 bg-green-400/10"
-            switchClass="bg-green-400"
-          />
-
-          {error && <p className="tabular-nums text-[11px] text-red-500">{error}</p>}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-line/30 px-5 py-3">
-          <button onClick={onClose} className="px-4 py-2 tabular-nums text-[11px] text-accent/60 hover:text-fg transition-colors font-medium">Cancel</button>
-          <button
-            onClick={save}
-            disabled={saving || invalid}
-            className="flex items-center gap-2 px-5 py-2 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-sm"
-          >
-            {saving && <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>}
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
+        {error && <Alert tone="danger">{error}</Alert>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
 export default function AdminBundlesPage() {
+  const toast = useToast();
   const [bundles, setBundles] = useState<ResolvedBundle[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ResolvedBundle | null>(null);
   const [quickEdit, setQuickEdit] = useState<ResolvedBundle | null>(null);
   // Drag-and-drop reorder. The ref is what the drag handlers read (always current);
   // the state only drives the visuals.
@@ -155,9 +148,10 @@ export default function AdminBundlesPage() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
-  const [reorderError, setReorderError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
     fetch("/api/admin/bundles")
       .then(async (r) => {
         const data = await r.json();
@@ -168,14 +162,21 @@ export default function AdminBundlesPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => { load(); }, [load]);
+
   const replace = (b: ResolvedBundle) => setBundles((prev) => prev.map((x) => (x.id === b.id ? b : x)));
 
   const handleDelete = async (b: ResolvedBundle) => {
-    if (!confirm(`Delete "${b.name}"? This cannot be undone.`)) return;
     setDeleting(b.id);
     const res = await fetch(`/api/admin/bundles/${b.id}`, { method: "DELETE" });
-    if (res.ok) setBundles((prev) => prev.filter((x) => x.id !== b.id));
+    if (res.ok) {
+      setBundles((prev) => prev.filter((x) => x.id !== b.id));
+      toast.success(`Deleted "${b.name}"`);
+    } else {
+      toast.error("Couldn't delete the bundle.");
+    }
     setDeleting(null);
+    setConfirmDelete(null);
   };
 
   const toggleStatus = async (b: ResolvedBundle) => {
@@ -185,6 +186,7 @@ export default function AdminBundlesPage() {
       body: JSON.stringify({ status: b.status === "active" ? "inactive" : "active" }),
     });
     if (res.ok) replace(await res.json());
+    else toast.error("Couldn't update the bundle.");
   };
 
   // ── Reorder (drag & drop) ────────────────────────────────────────────────────
@@ -202,7 +204,6 @@ export default function AdminBundlesPage() {
     const previous = bundles;
     setBundles(result.next);
     setSavingOrder(true);
-    setReorderError(null);
     try {
       const res = await fetch("/api/admin/bundles/reorder", {
         method: "POST",
@@ -212,8 +213,7 @@ export default function AdminBundlesPage() {
       if (!res.ok) throw new Error();
     } catch {
       setBundles(previous);
-      setReorderError("Couldn't save the new order — it was put back.");
-      setTimeout(() => setReorderError(null), 5000);
+      toast.error("Couldn't save the new order. It was put back.");
     } finally {
       setSavingOrder(false);
     }
@@ -260,11 +260,13 @@ export default function AdminBundlesPage() {
       }}
       onDragEnd={endDrag}
       title="Drag to reorder"
-      className={`w-7 h-7 flex items-center justify-center flex-shrink-0 select-none transition-colors ${
-        canReorder ? "cursor-move text-accent/60 hover:text-primary" : "cursor-not-allowed text-accent/15"
-      }`}
+      aria-label={`Drag to reorder ${b.name}`}
+      className={cx(
+        "flex h-8 w-8 flex-shrink-0 select-none items-center justify-center transition-colors",
+        canReorder ? "cursor-move text-accent/70 hover:text-primary" : "cursor-not-allowed text-accent/20"
+      )}
     >
-      <span className="material-symbols-outlined text-[18px] pointer-events-none">open_with</span>
+      <span className="material-symbols-outlined pointer-events-none text-[20px]" aria-hidden>drag_indicator</span>
     </span>
   );
 
@@ -278,16 +280,14 @@ export default function AdminBundlesPage() {
 
   const badges = (b: ResolvedBundle) => (
     <>
-      {b.status === "inactive" && (
-        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-accent/20 bg-accent/5 text-accent/60 tracking-wider font-medium rounded">inactive</span>
-      )}
+      {b.status === "inactive" && <StatusBadge tone="neutral" icon="visibility_off">Inactive</StatusBadge>}
       {isBlocked(b) ? (
-        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-orange-400/30 bg-orange-400/10 text-orange-400 tracking-wider font-medium rounded" title={BUNDLE_BLOCKED_REASON}>
-          {b.components.some((c) => c.pre_order) ? "has pre-order" : "has sneak peek"}
+        <span title={BUNDLE_BLOCKED_REASON}>
+          <StatusBadge tone="warning" icon="block">{b.components.some((c) => c.pre_order) ? "Has pre-order" : "Has sneak peek"}</StatusBadge>
         </span>
       ) : !b.available && (
-        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-red-400/30 bg-red-400/10 text-red-400 tracking-wider font-medium rounded" title="A product in this bundle is inactive or deleted">
-          unavailable
+        <span title="A product in this bundle is inactive or deleted">
+          <StatusBadge tone="danger">Unavailable</StatusBadge>
         </span>
       )}
     </>
@@ -295,69 +295,69 @@ export default function AdminBundlesPage() {
 
   const priceCell = (b: ResolvedBundle) => (
     <div className="flex flex-col leading-tight">
-      <span className="tabular-nums text-[12px] font-bold text-primary">{peso(b.price)}</span>
-      <span className="tabular-nums text-[10px] text-accent/60">
+      <span className="text-[14px] font-semibold tabular-nums text-primary">{peso(b.price)}</span>
+      <span className="text-[12px] tabular-nums text-accent/70">
         <span className="line-through">{peso(b.regular_total)}</span>
-        {b.discount > 0 && <span className="text-green-400 ml-1">−{percentOff(b)}%</span>}
+        {b.discount > 0 && <span className="ml-1 text-success">−{percentOff(b)}%</span>}
       </span>
     </div>
   );
 
-  const actions = (b: ResolvedBundle) => (
-    <div className="flex items-center gap-1.5">
-      <button onClick={() => setQuickEdit(b)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Quick edit">
-        <span className="material-symbols-outlined text-[13px]">bolt</span>
-      </button>
-      <Link href={`/admin/bundle-products/${b.id}`} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Edit">
-        <span className="material-symbols-outlined text-[13px]">edit</span>
-      </Link>
-      <button
-        onClick={() => toggleStatus(b)}
-        disabled={b.status !== "active" && isBlocked(b)}
-        className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-blue-400 hover:text-blue-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-line/40 disabled:hover:text-accent/70"
-        title={b.status !== "active" && isBlocked(b) ? BUNDLE_BLOCKED_REASON : b.status === "active" ? "Disable" : "Enable"}
-      >
-        <span className="material-symbols-outlined text-[13px]">{b.status === "active" ? "visibility_off" : "visibility"}</span>
-      </button>
-      <button onClick={() => handleDelete(b)} disabled={deleting === b.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-red-500 hover:text-red-500 transition-colors disabled:opacity-40" title="Delete">
-        <span className="material-symbols-outlined text-[13px]">delete</span>
-      </button>
-    </div>
+  const stockText = (n: number) => (
+    <span className={cx("font-semibold tabular-nums", stockClass(n))}>{n === 0 ? "0 (out of stock)" : n}</span>
   );
 
-  const thBase = "text-left tabular-nums text-[10px] uppercase text-accent/60 px-3 py-3 whitespace-nowrap tracking-wider font-medium";
+  const actions = (b: ResolvedBundle) => {
+    const enableBlocked = b.status !== "active" && isBlocked(b);
+    return (
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" variant="outline" icon="edit" href={`/admin/bundle-products/${b.id}`}>Edit</Button>
+        <ActionMenu
+          label={`More actions for ${b.name}`}
+          items={[
+            { label: "Quick edit", icon: "bolt", onClick: () => setQuickEdit(b) },
+            {
+              label: enableBlocked ? "Enable (blocked)" : b.status === "active" ? "Disable" : "Enable",
+              icon: b.status === "active" ? "visibility_off" : "visibility",
+              onClick: () => toggleStatus(b),
+              disabled: enableBlocked,
+            },
+            { label: "Delete", icon: "delete", destructive: true, disabled: deleting === b.id, onClick: () => setConfirmDelete(b) },
+          ]}
+        />
+      </div>
+    );
+  };
+
+  const thBase = "px-3 py-3 text-left text-[12px] font-medium whitespace-nowrap text-accent/70";
 
   return (
-    <div className="max-w-[1400px] mx-auto space-y-5">
-      <div className="flex items-end justify-between">
-        <h1 className="font-semibold text-fg text-[22px] tracking-tight">Bundle Products</h1>
-        <Link
-          href="/admin/bundle-products/new"
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-        >
-          <span className="material-symbols-outlined text-[16px]">add</span>
-          Add Bundle
-        </Link>
-      </div>
-
-      <div className="flex items-center gap-3">
-        {reorderError && <span className="tabular-nums text-[10px] text-red-400">{reorderError}</span>}
-        <span className="ml-auto tabular-nums text-[10px] text-accent/50">{bundles.length} bundles</span>
-      </div>
+    <>
+      <PageHeader
+        title="Bundle products"
+        description={loading ? undefined : `${bundles.length} ${bundles.length === 1 ? "bundle" : "bundles"}`}
+        actions={<Button icon="add" href="/admin/bundle-products/new">Add bundle</Button>}
+      />
 
       {loading ? (
         <SkeletonRows />
       ) : loadError ? (
-        <div className="text-center py-12 tabular-nums text-[12px] text-red-400">
-          {loadError}
-          <p className="text-accent/50 mt-1">If the bundles table doesn&apos;t exist yet, run the &quot;Bundle products&quot; SQL from supabase/schema.sql.</p>
-        </div>
+        <ErrorState
+          title="Couldn't load bundles"
+          description={`${loadError} If the bundles table doesn't exist yet, run the "Bundle products" SQL from supabase/schema.sql.`}
+          onRetry={load}
+        />
       ) : bundles.length === 0 ? (
-        <div className="text-center py-12 tabular-nums text-[12px] text-accent/50">No bundles yet.</div>
+        <EmptyState
+          icon="package_2"
+          title="No bundles yet"
+          description="Bundles group several products together at a discounted price."
+          action={<Button icon="add" href="/admin/bundle-products/new">Add bundle</Button>}
+        />
       ) : (
         <>
           {/* ── Mobile cards ── */}
-          <div className="md:hidden space-y-2">
+          <div className="space-y-2 md:hidden">
             {bundles.map((b) => {
               const drop = dropTarget(b.id);
               return (
@@ -366,19 +366,22 @@ export default function AdminBundlesPage() {
                   data-bundle-row
                   onDragOver={drop.onDragOver}
                   onDrop={drop.onDrop}
-                  className={`flex gap-2 bg-panel border border-line/30 p-3 rounded-lg ${b.status === "inactive" ? "opacity-40" : ""} ${drop.dragging ? "!opacity-30" : ""} ${indicatorClass(drop.indicator)}`}
+                  className={cx(
+                    "flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
+                    b.status === "inactive" && "opacity-70",
+                    drop.dragging && "!opacity-30",
+                    indicatorClass(drop.indicator)
+                  )}
                 >
-                  <div className="flex items-center -ml-1">{renderHandle(b)}</div>
+                  <div className="-ml-1 flex items-center">{renderHandle(b)}</div>
                   <BundleThumb b={b} size={64} />
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-start gap-2 flex-wrap">
-                      <p className="font-bold text-[13px] text-fg leading-tight truncate">{b.name}</p>
-                      {badges(b)}
-                    </div>
-                    <p className="tabular-nums text-[11px] text-accent/70">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]">{b.name}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{badges(b)}</div>
+                    <p className="text-[13px] text-accent/80">
                       {b.components.length} products
-                      <span className="mx-1.5 text-line/60">|</span>
-                      Stocks: <span className={`font-bold ${stockClass(b.stock)}`}>{b.stock}</span>
+                      <span className="mx-1.5 text-line">|</span>
+                      Stock: {stockText(b.stock)}
                     </p>
                     {priceCell(b)}
                     <div className="pt-0.5">{actions(b)}</div>
@@ -388,18 +391,19 @@ export default function AdminBundlesPage() {
             })}
           </div>
 
-          {/* ── Desktop table ── */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full border-collapse min-w-[800px]">
+          {/* ── Tablet+ table ── */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[760px] border-collapse">
+              <caption className="sr-only">Bundle products</caption>
               <thead>
                 <tr className="border-b border-line/40">
-                  <th className={`${thBase} w-8 px-1`}></th>
-                  <th className={thBase}>Image</th>
-                  <th className={thBase}>Name</th>
-                  <th className={thBase}>Products</th>
-                  <th className={thBase}>Stock</th>
-                  <th className={thBase}>Price</th>
-                  <th className={thBase}></th>
+                  <th scope="col" className={`${thBase} w-8 px-1`}><span className="sr-only">Reorder</span></th>
+                  <th scope="col" className={thBase}><span className="sr-only">Image</span></th>
+                  <th scope="col" className={thBase}>Name</th>
+                  <th scope="col" className={thBase}>Products</th>
+                  <th scope="col" className={thBase}>Stock</th>
+                  <th scope="col" className={thBase}>Price</th>
+                  <th scope="col" className={thBase}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -411,26 +415,30 @@ export default function AdminBundlesPage() {
                       data-bundle-row
                       onDragOver={drop.onDragOver}
                       onDrop={drop.onDrop}
-                      className={`border-b border-line/15 hover:bg-panel transition-colors ${b.status === "inactive" ? "opacity-40" : ""} ${drop.dragging ? "!opacity-30" : ""} ${indicatorClass(drop.indicator, true)}`}
+                      className={cx(
+                        "border-b border-line/15 transition-colors hover:bg-panel",
+                        b.status === "inactive" && "opacity-70",
+                        drop.dragging && "!opacity-30",
+                        indicatorClass(drop.indicator, true)
+                      )}
                     >
-                      <td className="pl-2 pr-0 py-3 w-8">{renderHandle(b)}</td>
-                      <td className="px-3 py-3"><BundleThumb b={b} size={40} /></td>
+                      <td className="w-8 py-3 pl-2 pr-0">{renderHandle(b)}</td>
+                      <td className="px-3 py-3"><BundleThumb b={b} size={44} /></td>
                       <td className="px-3 py-3">
-                        <p className="font-bold text-[13px] text-fg leading-tight max-w-[220px] truncate">{b.name}</p>
-                        <div className="flex items-center gap-1.5 mt-0.5">{badges(b)}</div>
+                        <p className="max-w-[240px] truncate text-[14px] font-semibold leading-tight text-fg" title={b.name}>{b.name}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 empty:hidden">{badges(b)}</div>
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-[11px] text-accent/70 max-w-[320px]">
+                      <td className="max-w-[320px] px-3 py-3 text-[13px] text-accent/80">
                         {b.components.map((c) => (
-                          <p key={c.product_id} className={`truncate ${c.available ? "" : "text-red-400"}`}>
+                          <p key={c.product_id} className={cx("truncate", !c.available && "text-danger")}>
                             {c.qty}× {c.name}
-                            <span className={`ml-1 ${stockClass(c.stock)}`}>({c.stock})</span>
+                            <span className={cx("ml-1", stockClass(c.stock))}>({c.stock})</span>
+                            {!c.available && <span className="ml-1">(unavailable)</span>}
                           </p>
                         ))}
                       </td>
-                      <td className="px-3 py-3">
-                        <span className={`tabular-nums text-[12px] font-bold ${stockClass(b.stock)}`}>{b.stock}</span>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">{priceCell(b)}</td>
+                      <td className="px-3 py-3 text-[14px]">{stockText(b.stock)}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{priceCell(b)}</td>
                       <td className="px-3 py-3">{actions(b)}</td>
                     </tr>
                   );
@@ -446,9 +454,20 @@ export default function AdminBundlesPage() {
           key={quickEdit.id}
           bundle={quickEdit}
           onClose={() => setQuickEdit(null)}
-          onSaved={(updated) => { replace(updated); setQuickEdit(null); }}
+          onSaved={(updated) => { replace(updated); setQuickEdit(null); toast.success("Bundle updated"); }}
         />
       )}
-    </div>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && handleDelete(confirmDelete)}
+        title="Delete this bundle?"
+        description={confirmDelete ? `"${confirmDelete.name}" will be permanently deleted. This can't be undone.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        loading={!!deleting}
+      />
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { revalidateStorefront } from "@/lib/revalidate";
@@ -7,6 +8,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("products")
     .select("*")
+    .in("taxable", await taxableValues())
     .order("sort_order", { ascending: true });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -22,6 +24,8 @@ export async function POST(req: NextRequest) {
     sku,
     price,
     sale_price,
+    sale_start,
+    sale_end,
     cost,
     stock,
     brands,
@@ -83,6 +87,8 @@ export async function POST(req: NextRequest) {
       sku: sku || null,
       price: Number(price ?? 0),
       sale_price: sale_price ? Number(sale_price) : null,
+      sale_start: sale_price && sale_start ? sale_start : null,
+      sale_end: sale_price && sale_end ? sale_end : null,
       cost: Number(cost ?? 0),
       stock: Number(stock ?? 0),
       brands: brands || null,

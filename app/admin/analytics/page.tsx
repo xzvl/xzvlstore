@@ -12,7 +12,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { Skeleton } from "@/components/Skeleton";
+import { Card, EmptyState, ErrorState, PageHeader, PageToolbar, Skeleton, StatCard } from "@/components/admin/ui";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -153,7 +153,7 @@ const fmtPct = (n: number | null) => {
 
 // ── Chart Panel ────────────────────────────────────────────────────────────────
 
-const AXIS_STYLE = { fontSize: 11, fill: "rgb(var(--c-accent) / 0.7)" } as const;
+const AXIS_STYLE = { fontSize: 12, fill: "rgb(var(--c-accent) / 0.7)" } as const;
 
 type ChartPanelProps = {
   title: string;
@@ -176,9 +176,9 @@ function ChartTooltip({ active, payload, label, fmt }: any) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-panel border border-line/50 rounded-md shadow-xl shadow-black/40 px-3 py-2">
-      <p className="text-[11px] text-accent/70 mb-1">{label}</p>
+      <p className="text-[12px] text-accent/70 mb-1">{label}</p>
       {payload.map((p: { name: string; value: number; color: string }) => (
-        <p key={p.name} className="flex items-center gap-2 text-[12px] text-fg tabular-nums">
+        <p key={p.name} className="flex items-center gap-2 text-[13px] text-fg tabular-nums">
           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
           {p.name}: <span className="font-semibold">{fmt(p.value ?? 0)}</span>
         </p>
@@ -191,55 +191,57 @@ function ChartPanel({ title, icon, dataKey, compareKey, chart, cb, kb, chartType
   const ChartComp = chartType === "line" ? LineChart : BarChart;
 
   return (
-    <div className="bg-panel border border-line/30 rounded-lg">
-      <div className="px-5 py-3 border-b border-line/20 flex items-center gap-2">
-        <span className="material-symbols-outlined text-[13px] text-primary">{icon}</span>
-        <p className="tabular-nums text-[11px] text-fg font-medium">{title}</p>
+    <Card padded={false} className="min-w-0">
+      <div className="px-4 sm:px-5 py-3 border-b border-line/20 flex items-center gap-2">
+        <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden>{icon}</span>
+        <h3 className="ui-card-title">{title}</h3>
       </div>
 
-      <div className="px-3 pt-4 pb-2">
+      <div className="px-2 sm:px-3 pt-4 pb-2 min-w-0">
         {chart.length === 0 ? (
           <div className="h-[220px] flex items-center justify-center">
-            <p className="tabular-nums text-[11px] text-accent/50">No data for this period.</p>
+            <p className="ui-helper text-[14px]">No data for this period.</p>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height={220}>
-            <ChartComp data={chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-              <CartesianGrid vertical={false} stroke="rgb(var(--c-line) / 0.25)" />
-              <XAxis dataKey="label" tick={AXIS_STYLE} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-              <YAxis tick={AXIS_STYLE} axisLine={false} tickLine={false} tickFormatter={fmt} width={70} />
-              <Tooltip content={(props) => <ChartTooltip {...props} fmt={fmt} />} />
-              {chartType === "line" ? (
-                <>
-                  <Line type="monotone" dataKey={dataKey} name={title} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
-                  {hasCompare && (
-                    <Line type="monotone" dataKey={compareKey} name={`${title} (compare)`} stroke={dimColor} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
-                  )}
-                </>
-              ) : (
-                <>
-                  <Bar dataKey={dataKey} name={title} fill={color} fillOpacity={0.85} radius={[4, 4, 0, 0]} />
-                  {hasCompare && <Bar dataKey={compareKey} name={`${title} (compare)`} fill={dimColor} radius={[4, 4, 0, 0]} />}
-                </>
-              )}
-            </ChartComp>
-          </ResponsiveContainer>
+          <div role="img" aria-label={`${chartType === "line" ? "Line" : "Bar"} chart of ${title.toLowerCase()} by ${groupBy}. Values are listed in the table below.`}>
+            <ResponsiveContainer width="100%" height={220}>
+              <ChartComp data={chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                <CartesianGrid vertical={false} stroke="rgb(var(--c-line) / 0.25)" />
+                <XAxis dataKey="label" tick={AXIS_STYLE} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+                <YAxis tick={AXIS_STYLE} axisLine={false} tickLine={false} tickFormatter={fmt} width={64} />
+                <Tooltip content={(props) => <ChartTooltip {...props} fmt={fmt} />} />
+                {chartType === "line" ? (
+                  <>
+                    <Line type="monotone" dataKey={dataKey} name={title} stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
+                    {hasCompare && (
+                      <Line type="monotone" dataKey={compareKey} name={`${title} (compare)`} stroke={dimColor} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Bar dataKey={dataKey} name={title} fill={color} fillOpacity={0.85} radius={[4, 4, 0, 0]} />
+                    {hasCompare && <Bar dataKey={compareKey} name={`${title} (compare)`} fill={dimColor} radius={[4, 4, 0, 0]} />}
+                  </>
+                )}
+              </ChartComp>
+            </ResponsiveContainer>
+          </div>
         )}
       </div>
 
-      <div className="px-5 pb-4 space-y-3">
+      <div className="px-4 sm:px-5 pb-4 space-y-3">
         <div>
-          <p className="tabular-nums text-[9px] uppercase text-accent/45 mb-1 tracking-wider font-medium">Date range</p>
+          <p className="ui-helper mb-1">Date range</p>
           {cb.length === 0 ? (
-            <p className="tabular-nums text-[11px] text-accent/45">—</p>
+            <p className="ui-helper">—</p>
           ) : (
             <div className="max-h-32 overflow-y-auto">
               <table className="w-full">
                 <tbody className="divide-y divide-line/10">
                   {cb.map((b) => (
                     <tr key={b.date}>
-                      <td className="py-1 tabular-nums text-[11px] text-accent/70">{fmtLabel(b.date, groupBy)}</td>
-                      <td className="py-1 tabular-nums text-[11px] text-fg text-right">{fmt(dataKey === "netSales" ? b.netSales : b.orders)}</td>
+                      <td className="py-1 tabular-nums text-[13px] text-accent/70">{fmtLabel(b.date, groupBy)}</td>
+                      <td className="py-1 tabular-nums text-[13px] text-fg text-right">{fmt(dataKey === "netSales" ? b.netSales : b.orders)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -250,17 +252,17 @@ function ChartPanel({ title, icon, dataKey, compareKey, chart, cb, kb, chartType
 
         {hasCompare && (
           <div>
-            <p className="tabular-nums text-[9px] uppercase text-accent/45 mb-1 tracking-wider font-medium">Compare to</p>
+            <p className="ui-helper mb-1">Compare to</p>
             {kb.length === 0 ? (
-              <p className="tabular-nums text-[11px] text-accent/45">—</p>
+              <p className="ui-helper">—</p>
             ) : (
               <div className="max-h-32 overflow-y-auto">
                 <table className="w-full">
                   <tbody className="divide-y divide-line/10">
                     {kb.map((b) => (
                       <tr key={b.date}>
-                        <td className="py-1 tabular-nums text-[11px] text-accent/35">{fmtLabel(b.date, groupBy)}</td>
-                        <td className="py-1 tabular-nums text-[11px] text-accent/70 text-right">{fmt(dataKey === "netSales" ? b.netSales : b.orders)}</td>
+                        <td className="py-1 tabular-nums text-[13px] text-accent/60">{fmtLabel(b.date, groupBy)}</td>
+                        <td className="py-1 tabular-nums text-[13px] text-accent/70 text-right">{fmt(dataKey === "netSales" ? b.netSales : b.orders)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -270,7 +272,82 @@ function ChartPanel({ title, icon, dataKey, compareKey, chart, cb, kb, chartType
           </div>
         )}
       </div>
+    </Card>
+  );
+}
+
+// Segmented single-choice control (toggle buttons, 44px on touch).
+function Segmented<T extends string>({
+  label, value, options, onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; icon?: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line/40 bg-panel p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`ui-focus inline-flex h-10 sm:h-8 items-center gap-1 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors ${
+            value === o.value ? "bg-primary text-white shadow-sm" : "text-accent/70 hover:text-fg"
+          }`}
+        >
+          {o.icon && <span className="material-symbols-outlined text-[16px]" aria-hidden>{o.icon}</span>}
+          {o.label}
+        </button>
+      ))}
     </div>
+  );
+}
+
+function LeaderTable({
+  title, icon, nameHeader, rows,
+}: {
+  title: string;
+  icon: string;
+  nameHeader: string;
+  rows: { name: string; itemsSold: number; netSales: number }[] | null;
+}) {
+  return (
+    <Card padded={false} className="min-w-0">
+      <div className="px-4 sm:px-5 py-3 border-b border-line/20 flex items-center gap-2">
+        <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden>{icon}</span>
+        <h3 className="ui-card-title">{title}</h3>
+      </div>
+      {!rows || rows.length === 0 ? (
+        <EmptyState icon={icon} title="No data for this period" className="m-4 border-0" />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-line/20">
+                <th scope="col" className="px-4 sm:px-5 py-2 tabular-nums text-[12px] font-medium text-accent/70 text-left w-8">#</th>
+                <th scope="col" className="px-3 py-2 text-[12px] font-medium text-accent/70 text-left">{nameHeader}</th>
+                <th scope="col" className="px-3 py-2 text-[12px] font-medium text-accent/70 text-right whitespace-nowrap">Items sold</th>
+                <th scope="col" className="px-4 sm:px-5 py-2 text-[12px] font-medium text-accent/70 text-right whitespace-nowrap">Net sales</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/10">
+              {rows.map((row, i) => (
+                <tr key={row.name} className="hover:bg-fg/[0.05] transition-colors">
+                  <td className="px-4 sm:px-5 py-3 tabular-nums text-[13px] text-accent/60">{i + 1}</td>
+                  <td className="px-3 py-3 font-semibold text-[14px] text-fg max-w-[200px]">
+                    <span className="block truncate" title={row.name}>{row.name}</span>
+                  </td>
+                  <td className="px-3 py-3 tabular-nums text-[13px] text-accent/70 text-right">{row.itemsSold.toLocaleString()}</td>
+                  <td className="px-4 sm:px-5 py-3 tabular-nums text-[13px] text-fg text-right whitespace-nowrap">{peso(row.netSales)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -282,6 +359,7 @@ export default function AnalyticsPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>("day");
   const [chartType, setChartType] = useState<ChartKind>("line");
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [data, setData] = useState<AnalyticsData | null>(null);
 
   const mainRange = useMemo(() => getPresetRange(preset), [preset]);
@@ -289,6 +367,7 @@ export default function AnalyticsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     const params = new URLSearchParams({ from: mainRange.from.toISOString(), to: mainRange.to.toISOString() });
     if (compareRange) {
       params.set("compareFrom", compareRange.from.toISOString());
@@ -298,6 +377,8 @@ export default function AnalyticsPage() {
       const res = await fetch(`/api/admin/analytics?${params}`);
       const json = await res.json();
       setData(json);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -316,14 +397,14 @@ export default function AnalyticsPage() {
 
   const KPI = [
     {
-      label: "Total Sales",
+      label: "Total sales",
       value: perf ? peso(perf.totalSales) : "—",
       compare: cPerf ? peso(cPerf.totalSales) : null,
       pct: perf && cPerf ? fmtPct(pctChange(perf.totalSales, cPerf.totalSales)) : null,
       icon: "payments",
     },
     {
-      label: "Net Sales",
+      label: "Net sales",
       value: perf ? peso(perf.netSales) : "—",
       compare: cPerf ? peso(cPerf.netSales) : null,
       pct: perf && cPerf ? fmtPct(pctChange(perf.netSales, cPerf.netSales)) : null,
@@ -337,7 +418,7 @@ export default function AnalyticsPage() {
       icon: "receipt_long",
     },
     {
-      label: "Products Sold",
+      label: "Products sold",
       value: perf ? perf.productsSold.toLocaleString() : "—",
       compare: cPerf ? cPerf.productsSold.toLocaleString() : null,
       pct: perf && cPerf ? fmtPct(pctChange(perf.productsSold, cPerf.productsSold)) : null,
@@ -346,123 +427,112 @@ export default function AnalyticsPage() {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Analytics</h1>
-        </div>
-        {loading && (
-          <Skeleton className="h-4 w-20 !rounded-full" />
-        )}
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        title="Analytics"
+        actions={loading ? <Skeleton className="h-4 w-20 !rounded-full" /> : undefined}
+      />
 
-      {/* Date Range Filter */}
-      <div className="bg-panel border border-line/30 p-4 space-y-3 rounded-lg">
-        <p className="tabular-nums text-[10px] uppercase text-accent/60 tracking-wider font-medium">Date Range</p>
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => setPreset(key)}
-              className={`px-3 py-1.5 tabular-nums text-[11px] tracking-wide border transition-colors ${
-                preset === key
-                  ? "bg-primary/10 border-primary text-primary"
-                  : "border-line/30 text-accent/70 hover:text-fg hover:border-line/60"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/20 mt-1">
-          <span className="tabular-nums text-[10px] uppercase text-accent/60 tracking-wider font-medium">Compare to</span>
-          {(["none", "previous_period", "previous_year"] as CompareMode[]).map((mode) => (
-            <button
-              key={mode}
-              onClick={() => setCompareMode(mode)}
-              className={`px-3 py-1.5 tabular-nums text-[11px] tracking-wide border transition-colors ${
-                compareMode === mode
-                  ? "bg-primary/10 border-primary text-primary"
-                  : "border-line/30 text-accent/70 hover:text-fg hover:border-line/60"
-              }`}
-            >
-              {mode === "none" ? "None" : mode === "previous_period" ? "Previous period" : "Previous year"}
-            </button>
-          ))}
-        </div>
-      </div>
+      {loadError && <ErrorState title="Couldn't load analytics" description="Check your connection and try again." onRetry={load} />}
 
-      {/* Performance KPIs */}
-      <div>
-        <p className="tabular-nums text-[10px] uppercase text-accent/50 mb-3 tracking-wider font-medium">Performance</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {KPI.map(({ label, value, compare, pct, icon }) => {
-            const up = pct?.startsWith("+");
-            return (
-              <div key={label} className="bg-panel border border-line/30 p-4 rounded-lg">
-                <div className="flex items-center gap-1.5 tabular-nums text-[10px] text-accent/60 uppercase mb-2 tracking-wider font-medium">
-                  <span className="material-symbols-outlined text-[13px]">{icon}</span>
-                  {label}
-                </div>
-                <p className="font-semibold text-[22px] text-fg leading-none">{value}</p>
-                {compare && pct && (
-                  <div className="flex items-center gap-1.5 mt-2">
-                    <span className="tabular-nums text-[11px] text-accent/50">{compare}</span>
-                    <span
-                      className={`tabular-nums text-[10px] flex items-center gap-0.5 ${up ? "text-green-400" : "text-red-400"}`}
-                    >
-                      <span className="material-symbols-outlined text-[10px]">{up ? "arrow_upward" : "arrow_downward"}</span>
-                      {pct}
-                    </span>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Charts */}
-      <div>
-        <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
-          <p className="tabular-nums text-[10px] uppercase text-accent/50 tracking-wider font-medium">Charts</p>
-          <div className="flex items-center gap-2">
-            <div className="flex border border-line/30 overflow-hidden">
-              {(["day", "week"] as GroupBy[]).map((g) => (
+      {/* Date range filter */}
+      <PageToolbar className="!mb-0" >
+        <div className="w-full space-y-3">
+          <div>
+            <p className="ui-label mb-1.5" id="an-range">Date range</p>
+            <div role="group" aria-labelledby="an-range" className="flex flex-wrap gap-2">
+              {PRESETS.map(({ key, label }) => (
                 <button
-                  key={g}
-                  onClick={() => setGroupBy(g)}
-                  className={`px-3 py-1.5 tabular-nums text-[10px] uppercase transition-colors border-r border-line/30 last:border-r-0 tracking-wider font-medium ${
-                    groupBy === g ? "bg-primary/10 text-primary" : "text-accent/60 hover:text-fg"
+                  key={key}
+                  type="button"
+                  aria-pressed={preset === key}
+                  onClick={() => setPreset(key)}
+                  className={`ui-focus h-10 sm:h-8 px-3 rounded-md text-[13px] border transition-colors ${
+                    preset === key
+                      ? "bg-primary/10 border-primary text-primary font-medium"
+                      : "border-line/40 text-accent/70 hover:text-fg hover:border-line"
                   }`}
                 >
-                  By {g}
+                  {label}
                 </button>
               ))}
             </div>
-            <div className="flex border border-line/30 overflow-hidden">
-              {(["line", "bar"] as ChartKind[]).map((t) => (
+          </div>
+          <div>
+            <p className="ui-label mb-1.5" id="an-compare">Compare to</p>
+            <div role="group" aria-labelledby="an-compare" className="flex flex-wrap gap-2">
+              {(["none", "previous_period", "previous_year"] as CompareMode[]).map((mode) => (
                 <button
-                  key={t}
-                  onClick={() => setChartType(t)}
-                  className={`px-3 py-1.5 tabular-nums text-[10px] uppercase transition-colors border-r border-line/30 last:border-r-0 flex items-center gap-1 tracking-wider font-medium ${
-                    chartType === t ? "bg-primary/10 text-primary" : "text-accent/60 hover:text-fg"
+                  key={mode}
+                  type="button"
+                  aria-pressed={compareMode === mode}
+                  onClick={() => setCompareMode(mode)}
+                  className={`ui-focus h-10 sm:h-8 px-3 rounded-md text-[13px] border transition-colors ${
+                    compareMode === mode
+                      ? "bg-primary/10 border-primary text-primary font-medium"
+                      : "border-line/40 text-accent/70 hover:text-fg hover:border-line"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[12px]">
-                    {t === "line" ? "show_chart" : "bar_chart"}
-                  </span>
-                  {t}
+                  {mode === "none" ? "None" : mode === "previous_period" ? "Previous period" : "Previous year"}
                 </button>
               ))}
             </div>
           </div>
         </div>
+      </PageToolbar>
+
+      {/* Performance KPIs */}
+      <section aria-labelledby="an-perf">
+        <h2 id="an-perf" className="ui-section-title mb-3">Performance</h2>
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-3">
+          {KPI.map(({ label, value, compare, pct, icon }) => {
+            const up = pct?.startsWith("+");
+            return (
+              <StatCard
+                key={label}
+                label={label}
+                icon={icon}
+                value={value}
+                hint={
+                  compare && pct ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="tabular-nums">{compare}</span>
+                      <span className={`tabular-nums inline-flex items-center gap-0.5 font-medium ${up ? "text-success" : "text-danger"}`}>
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden>{up ? "arrow_upward" : "arrow_downward"}</span>
+                        {pct}
+                      </span>
+                    </span>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Charts */}
+      <section aria-labelledby="an-charts">
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+          <h2 id="an-charts" className="ui-section-title">Charts</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented<GroupBy>
+              label="Group by"
+              value={groupBy}
+              onChange={setGroupBy}
+              options={[{ value: "day", label: "By day" }, { value: "week", label: "By week" }]}
+            />
+            <Segmented<ChartKind>
+              label="Chart type"
+              value={chartType}
+              onChange={setChartType}
+              options={[{ value: "line", label: "Line", icon: "show_chart" }, { value: "bar", label: "Bar", icon: "bar_chart" }]}
+            />
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <ChartPanel
-            title="Net Sales"
+            title="Net sales"
             icon="trending_up"
             dataKey="netSales"
             compareKey="compareNetSales"
@@ -488,89 +558,30 @@ export default function AnalyticsPage() {
             groupBy={groupBy}
             hasCompare={hasCompare}
             fmt={(v) => v.toLocaleString()}
-            color="#9085e9"
-            dimColor="rgba(144,133,233,0.35)"
+            color="rgb(var(--c-info))"
+            dimColor="rgb(var(--c-info) / 0.35)"
           />
         </div>
-      </div>
+      </section>
 
       {/* Leaderboards */}
-      <div>
-        <p className="tabular-nums text-[10px] uppercase text-accent/50 mb-4 tracking-wider font-medium">Leaderboards</p>
+      <section aria-labelledby="an-lead">
+        <h2 id="an-lead" className="ui-section-title mb-3">Leaderboards</h2>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Top Brands */}
-          <div className="bg-panel border border-line/30 rounded-lg">
-            <div className="px-5 py-3 border-b border-line/20 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[13px] text-primary">storefront</span>
-              <p className="tabular-nums text-[11px] text-fg font-medium">Top Brands — Items Sold</p>
-            </div>
-            {!data || data.topBrands.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <span className="material-symbols-outlined text-[28px] text-accent/15 block mb-2">storefront</span>
-                <p className="tabular-nums text-[11px] text-accent/50">No data for this period.</p>
-              </div>
-            ) : (
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-line/20">
-                    <th className="px-5 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-left w-8 tracking-wider font-medium">#</th>
-                    <th className="px-3 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-left tracking-wider font-medium">Brand</th>
-                    <th className="px-3 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-right tracking-wider font-medium">Items Sold</th>
-                    <th className="px-5 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-right tracking-wider font-medium">Net Sales</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/10">
-                  {data.topBrands.map((row, i) => (
-                    <tr key={row.brand} className="hover:bg-fg/[0.05] transition-colors">
-                      <td className="px-5 py-3 tabular-nums text-[11px] text-accent/45">{i + 1}</td>
-                      <td className="px-3 py-3 font-semibold text-[13px] text-fg">{row.brand}</td>
-                      <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 text-right">{row.itemsSold.toLocaleString()}</td>
-                      <td className="px-5 py-3 tabular-nums text-[12px] text-fg text-right">{peso(row.netSales)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Top Products */}
-          <div className="bg-panel border border-line/30 rounded-lg">
-            <div className="px-5 py-3 border-b border-line/20 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[13px] text-primary">inventory_2</span>
-              <p className="tabular-nums text-[11px] text-fg font-medium">Top Products — Items Sold</p>
-            </div>
-            {!data || data.topProducts.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <span className="material-symbols-outlined text-[28px] text-accent/15 block mb-2">inventory_2</span>
-                <p className="tabular-nums text-[11px] text-accent/50">No data for this period.</p>
-              </div>
-            ) : (
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-line/20">
-                    <th className="px-5 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-left w-8 tracking-wider font-medium">#</th>
-                    <th className="px-3 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-left tracking-wider font-medium">Product</th>
-                    <th className="px-3 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-right tracking-wider font-medium">Items Sold</th>
-                    <th className="px-5 py-2 tabular-nums text-[9px] uppercase text-accent/50 text-right tracking-wider font-medium">Net Sales</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/10">
-                  {data.topProducts.map((row, i) => (
-                    <tr key={row.product} className="hover:bg-fg/[0.05] transition-colors">
-                      <td className="px-5 py-3 tabular-nums text-[11px] text-accent/45">{i + 1}</td>
-                      <td className="px-3 py-3 font-semibold text-[13px] text-fg max-w-[200px]">
-                        <span className="block truncate">{row.product}</span>
-                      </td>
-                      <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 text-right">{row.itemsSold.toLocaleString()}</td>
-                      <td className="px-5 py-3 tabular-nums text-[12px] text-fg text-right">{peso(row.netSales)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <LeaderTable
+            title="Top brands — items sold"
+            icon="storefront"
+            nameHeader="Brand"
+            rows={data ? data.topBrands.map((r) => ({ name: r.brand, itemsSold: r.itemsSold, netSales: r.netSales })) : null}
+          />
+          <LeaderTable
+            title="Top products — items sold"
+            icon="inventory_2"
+            nameHeader="Product"
+            rows={data ? data.topProducts.map((r) => ({ name: r.product, itemsSold: r.itemsSold, netSales: r.netSales })) : null}
+          />
         </div>
-      </div>
+      </section>
     </div>
   );
 }

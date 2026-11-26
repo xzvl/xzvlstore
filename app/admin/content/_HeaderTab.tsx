@@ -2,7 +2,7 @@
 
 import type { HeaderContent, NavLink } from "@/lib/site-content";
 import { useSectionEditor } from "@/components/admin/useSectionEditor";
-import { CARD, CARD_TITLE, INPUT, LABEL } from "@/components/admin/formKit";
+import { Card, CardHeader, FormGrid, Input } from "@/components/admin/ui";
 import ListEditor from "@/components/admin/ListEditor";
 import SaveBar from "@/components/admin/SaveBar";
 
@@ -17,37 +17,32 @@ export default function HeaderTab({
 
   return (
     <div className="space-y-6">
-      <div className={CARD}>
-        <p className={CARD_TITLE}>Navigation Links</p>
-        <p className="tabular-nums text-[11px] text-accent/60">
-          The menu in the site header (also the mobile menu). Use the arrows to change the order.
-        </p>
+      <Card>
+        <CardHeader
+          title="Navigation links"
+          description="The menu in the site header (also the mobile menu). Use the arrow buttons to change the order."
+        />
         <ListEditor<NavLink>
           items={value.navLinks}
           onChange={(navLinks) => setValue((v) => ({ ...v, navLinks }))}
           itemLabel="Link"
           newItem={() => ({ label: "New Link", href: "/" })}
           renderItem={(item, update) => (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className={LABEL}>Label</label>
-                <input value={item.label} onChange={(e) => update({ label: e.target.value })} className={INPUT} />
-              </div>
-              <div>
-                <label className={LABEL}>Link (path or full URL)</label>
-                <input
-                  value={item.href}
-                  onChange={(e) => update({ href: e.target.value })}
-                  placeholder="/collection/all"
-                  className={INPUT}
-                />
-              </div>
-            </div>
+            <FormGrid>
+              <Input label="Label" value={item.label} onChange={(e) => update({ label: e.target.value })} />
+              <Input
+                label="Link"
+                helper="A path or a full URL."
+                value={item.href}
+                onChange={(e) => update({ href: e.target.value })}
+                placeholder="/collection/all"
+              />
+            </FormGrid>
           )}
         />
-      </div>
+      </Card>
 
-      <SaveBar saving={saving} message={message} error={error} onSave={save} label="Save Header" />
+      <SaveBar saving={saving} message={message} error={error} onSave={save} label="Save header" />
     </div>
   );
 }

@@ -204,6 +204,10 @@ ALTER TABLE ledger ENABLE ROW LEVEL SECURITY;
 -- ALTER TABLE orders ADD COLUMN IF NOT EXISTS down_payment numeric NOT NULL DEFAULT 0;
 -- ALTER TABLE products ADD COLUMN IF NOT EXISTS taxable boolean NOT NULL DEFAULT false;
 
+-- ─── Scheduled sale price ──────────────────────────────────────────────────────
+-- ALTER TABLE products ADD COLUMN IF NOT EXISTS sale_start date;
+-- ALTER TABLE products ADD COLUMN IF NOT EXISTS sale_end date;
+
 -- ─── Customer account blocking ─────────────────────────────────────────────────
 -- ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false;
 -- ALTER TABLE customers ADD COLUMN IF NOT EXISTS block_reason text;

@@ -16,6 +16,17 @@
   --c-line: 96 62 57;
   --c-header: 19 19 19;
   --c-header-fg: 226 226 226;
+  /* Semantic status colors (back office). Dark-mode values; light mode below. */
+  --c-success: 74 222 128;
+  --c-warning: 251 191 36;
+  --c-danger: 248 113 113;
+  --c-info: 96 165 250;
+}
+:root[data-theme="light"] {
+  --c-success: 21 128 61;
+  --c-warning: 180 83 9;
+  --c-danger: 185 28 28;
+  --c-info: 29 78 216;
 }
 
 /* ERP dashboard theme for /admin and /account. Its palette is the default
@@ -27,6 +38,28 @@
     border-radius: 6px;
   }
 }
+
+/* ───────────── Back-office design system (components/admin/ui) ─────────────
+   Type scale: page title 24-28 / section 18-20 / card 16 / body 14 / label 13 /
+   helper + caption 12. Controls are 44px tall on touch, 36px with a pointer. */
+@layer components {
+  .ui-page-title { @apply text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-fg; }
+  .ui-section-title { @apply text-[18px] sm:text-[20px] font-semibold leading-snug text-fg; }
+  .ui-card-title { @apply text-[16px] font-semibold leading-snug text-fg; }
+  .ui-label { @apply text-[13px] font-medium text-fg; }
+  .ui-helper { @apply text-[12px] leading-relaxed text-accent/70; }
+  /* Visible keyboard focus on every interactive element. */
+  .ui-focus { @apply outline-none focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas; }
+}
+/* Bottom-sheet dialogs animate up on phones, fade+scale on larger screens. */
+dialog.ui-dialog[open] { animation: ui-dialog-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ui-dialog-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (min-width: 640px) {
+  dialog.ui-dialog[open] { animation-name: ui-dialog-in-center; }
+  @keyframes ui-dialog-in-center { from { opacity: 0; scale: 0.97; } to { opacity: 1; scale: 1; } }
+}
+/* Keep the admin viewport from scrolling sideways because of one wide child. */
+.erp-theme { overflow-x: clip; }
 
 /* The storefront's scanline overlay and primary-colored scrollbars don't belong in the back office. */
 body:has(.erp-theme) .scanline {

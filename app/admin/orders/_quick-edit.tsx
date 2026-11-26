@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { effectivePrice } from "@/lib/sale";
+import TaxableToggle from "./_taxable-toggle";
+import { Alert, Button, FormGrid, IconButton, Input, Modal, Select, Textarea } from "@/components/admin/ui";
 import type { DbProduct, Order, OrderStatus } from "@/lib/supabase";
 import {
   ALL_STATUSES,
@@ -17,13 +20,10 @@ type ItemRow = {
   qty: string;
   unit_price: string;
   subtotal: string;
+  /** Item-level taxable override; null = follow the product. */
+  taxable: boolean | null;
 };
 
-const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1 tracking-wider font-medium";
-const FIELD =
-  "w-full bg-deep border border-line/40 text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20";
-const CELL =
-  "w-full bg-deep border border-line text-fg tabular-nums text-[12px] px-2 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
 
 const toRows = (order: Order): ItemRow[] =>
   (order.items ?? []).map((it) => ({
@@ -32,6 +32,7 @@ const toRows = (order: Order): ItemRow[] =>
     qty: String(it.qty ?? 1),
     unit_price: String(it.unit_price ?? 0),
     subtotal: String(it.subtotal ?? 0),
+    taxable: typeof it.taxable === "boolean" ? it.taxable : null,
   }));
 
 // A stored value that isn't in the preset list (e.g. legacy data) still needs to
@@ -71,14 +72,6 @@ export function OrderQuickEditModal({
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const setItem = (i: number, key: keyof ItemRow, value: string) =>
     setItems((prev) => {
       const next = [...prev];
@@ -97,13 +90,14 @@ export function OrderQuickEditModal({
     setItems((prev) => {
       const next = [...prev];
       const qty = parseFloat(next[i].qty) || 1;
-      const price = p ? (p.sale_price ?? p.price) : 0;
+      const price = p ? effectivePrice(p) : 0;
       next[i] = {
         product_id: productId,
         product: p?.name ?? "",
         qty: String(qty),
         unit_price: String(price),
         subtotal: String(qty * price),
+        taxable: null,
       };
       return next;
     });
@@ -144,6 +138,7 @@ export function OrderQuickEditModal({
         qty: parseInt(it.qty) || 1,
         unit_price: parseFloat(it.unit_price) || 0,
         subtotal: parseFloat(it.subtotal) || 0,
+        ...(it.taxable !== null ? { taxable: it.taxable } : {}),
       }));
       body.estimated_total = total;
     }
@@ -173,202 +168,159 @@ export function OrderQuickEditModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-panel border border-line/40 rounded-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-line/30 px-5 py-3 sticky top-0 bg-panel z-[60]">
-          <div className="min-w-0">
-            <p className="tabular-nums text-[13px] font-semibold text-fg">Quick Edit</p>
-            <p className="tabular-nums text-[11px] text-accent/60 truncate">
-              {order.order_number != null ? `#${order.order_number} · ` : ""}{order.name}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center text-accent/60 hover:text-primary transition-colors"
-            title="Close"
+    <Modal
+      open
+      onClose={onClose}
+      title="Quick edit"
+      description={`${order.order_number != null ? `#${order.order_number} · ` : ""}${order.name}`}
+      size="lg"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={save} loading={saving} disabled={invalid}>{saving ? "Saving…" : "Save changes"}</Button>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        {error && <Alert tone="danger">{error}</Alert>}
+
+        <FormGrid>
+          <Input label="Official receipt" value={receipt} onChange={(e) => setReceipt(e.target.value)} placeholder="OR number" />
+          <Input label="Tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Waybill / tracking no." />
+          <Input
+            label="Payment date & time"
+            type="datetime-local"
+            value={paymentDate}
+            onChange={(e) => { setPaymentLinked(false); setPaymentDate(e.target.value); }}
+          />
+          <Select label="Payment method" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            <option value="">Select…</option>
+            {withCurrent(PAYMENT_METHODS, paymentMethod).map((m) => <option key={m} value={m}>{m}</option>)}
+          </Select>
+          <Select
+            label="Delivery method"
+            value={deliveryMethod}
+            onChange={(e) => setDeliveryMethod(e.target.value)}
+            wrapperClassName={isPickup ? "sm:col-span-2" : ""}
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
-        </div>
+            <option value="">Select…</option>
+            {withCurrent(DELIVERY_METHODS, deliveryMethod).map((m) => <option key={m} value={m}>{m}</option>)}
+          </Select>
+          {!isPickup && (
+            <Input
+              label="Shipping fee (₱)"
+              type="number"
+              min="0"
+              value={shippingFee}
+              onChange={(e) => setShippingFee(e.target.value)}
+              placeholder="TBA"
+              error={shippingFee.trim() !== "" && !(Number(shippingFee) >= 0) ? "Enter 0 or more." : undefined}
+            />
+          )}
+          <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus)}>
+            {ALL_STATUSES.map((s) => (
+              <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+            ))}
+          </Select>
+          <Input
+            label="Down payment (₱)"
+            type="number"
+            min="0"
+            value={downPayment}
+            onChange={(e) => setDownPayment(e.target.value)}
+            placeholder="0"
+            error={downPayment.trim() !== "" && !(Number(downPayment) >= 0) ? "Enter 0 or more." : undefined}
+          />
+        </FormGrid>
 
-        <div className="p-5 space-y-5">
-          {/* Order details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className={LABEL} htmlFor="qe-or">Official Receipt</label>
-              <input id="qe-or" value={receipt} onChange={(e) => setReceipt(e.target.value)} placeholder="OR number" className={FIELD} />
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="qe-track">Tracking Number</label>
-              <input id="qe-track" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Waybill / tracking no." className={FIELD} />
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="qe-paydate">Payment Date &amp; Time</label>
-              <input
-                id="qe-paydate"
-                type="datetime-local"
-                value={paymentDate}
-                onChange={(e) => { setPaymentLinked(false); setPaymentDate(e.target.value); }}
-                className={FIELD}
-              />
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="qe-paymethod">Payment Method</label>
-              <select id="qe-paymethod" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className={FIELD}>
-                <option value="">— Select —</option>
-                {withCurrent(PAYMENT_METHODS, paymentMethod).map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-            <div className={isPickup ? "sm:col-span-2" : ""}>
-              <label className={LABEL} htmlFor="qe-delivery">Delivery Method</label>
-              <select id="qe-delivery" value={deliveryMethod} onChange={(e) => setDeliveryMethod(e.target.value)} className={FIELD}>
-                <option value="">— Select —</option>
-                {withCurrent(DELIVERY_METHODS, deliveryMethod).map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </div>
-            {!isPickup && (
-              <div>
-                <label className={LABEL} htmlFor="qe-ship">Shipping Fee (₱)</label>
-                <input id="qe-ship" type="number" min="0" value={shippingFee} onChange={(e) => setShippingFee(e.target.value)} placeholder="TBA" className={FIELD} />
-              </div>
-            )}
-            <div>
-              <label className={LABEL} htmlFor="qe-status">Status</label>
-              <select id="qe-status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus)} className={FIELD}>
-                {ALL_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={LABEL} htmlFor="qe-dp">Down Payment (₱)</label>
-              <input id="qe-dp" type="number" min="0" value={downPayment} onChange={(e) => setDownPayment(e.target.value)} placeholder="0" className={FIELD} />
-            </div>
+        {/* Items */}
+        <section aria-labelledby="qe-items">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 id="qe-items" className="ui-card-title">Items</h3>
+            <Button
+              variant="outline"
+              size="sm"
+              icon="add"
+              onClick={() => setItems((prev) => [...prev, { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "", taxable: null }])}
+            >
+              Add item
+            </Button>
           </div>
-
-          {/* Items */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <p className="tabular-nums text-[13px] font-semibold text-fg">Items</p>
-              <button
-                type="button"
-                onClick={() => setItems((prev) => [...prev, { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "" }])}
-                className="flex items-center gap-1 tabular-nums text-[10px] text-accent/70 hover:text-primary transition-colors"
-              >
-                <span className="material-symbols-outlined text-[13px]">add</span>
-                Add item
-              </button>
-            </div>
-            <div className="space-y-2">
-              {items.map((item, i) => (
-                <div key={i} className="relative bg-canvas border border-line/30 p-3 space-y-2 rounded-lg" style={{ zIndex: items.length - i }}>
-                  <ProductCombobox
-                    value={item.product_id}
-                    onChange={(id) => selectProduct(i, id)}
-                    products={products}
-                    fallbackLabel={item.product}
-                  />
-                  <div className="flex items-end gap-2">
-                    <div className="w-16">
-                      <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Qty</p>
-                      <input type="number" min="1" value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} className={`${CELL} text-center`} />
-                    </div>
-                    <div className="flex-1">
-                      <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Unit (₱)</p>
-                      <input type="number" min="0" placeholder="0" value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} className={CELL} />
-                    </div>
-                    <div className="flex-1">
-                      <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Subtotal</p>
-                      <p className="tabular-nums text-[13px] text-primary font-bold py-1.5">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
-                    </div>
-                    <button
-                      type="button"
+          <div className="space-y-3">
+            {items.map((item, i) => (
+              <div key={i} className="relative space-y-3 rounded-lg border border-line/30 bg-canvas p-3" style={{ zIndex: items.length - i }}>
+                <ProductCombobox
+                  value={item.product_id}
+                  onChange={(id) => selectProduct(i, id)}
+                  products={products}
+                  fallbackLabel={item.product}
+                />
+                <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[5rem_1fr_1fr_auto]">
+                  <Input label="Qty" type="number" min="1" value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} className="text-center" />
+                  <Input label="Unit price (₱)" type="number" min="0" placeholder="0" value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} />
+                  <div>
+                    <p className="ui-label mb-1.5">Subtotal</p>
+                    <p className="flex h-9 items-center text-[14px] font-bold tabular-nums text-primary">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
+                  </div>
+                  <div className="flex justify-end">
+                    <IconButton
+                      icon="delete"
+                      label={`Remove item ${i + 1}`}
                       onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
                       disabled={items.length === 1}
-                      className="flex-shrink-0 pb-2 text-accent/50 hover:text-primary transition-colors disabled:opacity-20"
-                      title="Remove item"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">close</span>
-                    </button>
+                    />
                   </div>
+                </div>
+                <TaxableToggle
+                  value={item.taxable}
+                  productDefault={products.find((p) => p.id === item.product_id)?.taxable ?? false}
+                  onChange={(v) => setItems((prev) => prev.map((r, idx) => (idx === i ? { ...r, taxable: v } : r)))}
+                />
+              </div>
+            ))}
+          </div>
+          {itemsChanged && (
+            <div className="mt-3 flex items-baseline justify-between border-t border-line/20 pt-3">
+              <span className="ui-label">New total{(order.discount ?? 0) > 0 ? " (after discount)" : ""}</span>
+              <span className="text-[18px] font-semibold tabular-nums text-primary">₱{total.toLocaleString()}</span>
+            </div>
+          )}
+        </section>
+
+        {/* Notes */}
+        <section aria-labelledby="qe-notes">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 id="qe-notes" className="ui-card-title">Order notes</h3>
+            <Button variant="outline" size="sm" icon="add" onClick={() => setNotes((prev) => [...prev, ""])}>Add note</Button>
+          </div>
+          {notes.length === 0 ? (
+            <p className="ui-helper">No notes yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {notes.map((note, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <Textarea
+                    label={`Note ${i + 1}`}
+                    wrapperClassName="flex-1"
+                    value={note}
+                    onChange={(e) => setNotes((prev) => prev.map((n, idx) => (idx === i ? e.target.value : n)))}
+                    rows={2}
+                    placeholder="Write a note…"
+                    className="resize-y"
+                  />
+                  <IconButton
+                    icon="delete"
+                    label={`Remove note ${i + 1}`}
+                    className="mt-6"
+                    onClick={() => setNotes((prev) => prev.filter((_, idx) => idx !== i))}
+                  />
                 </div>
               ))}
             </div>
-            {itemsChanged && (
-              <div className="flex justify-between items-baseline pt-3 mt-3 border-t border-line/20">
-                <span className="tabular-nums text-[10px] uppercase text-accent/70 tracking-wider font-medium">
-                  New total{(order.discount ?? 0) > 0 ? " (after discount)" : ""}
-                </span>
-                <span className="font-semibold text-[18px] text-primary">₱{total.toLocaleString()}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Notes */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <p className="tabular-nums text-[13px] font-semibold text-fg">Order Notes</p>
-              <button
-                type="button"
-                onClick={() => setNotes((prev) => [...prev, ""])}
-                className="flex items-center gap-1 tabular-nums text-[10px] text-accent/70 hover:text-primary transition-colors"
-              >
-                <span className="material-symbols-outlined text-[13px]">add</span>
-                Add note
-              </button>
-            </div>
-            {notes.length === 0 ? (
-              <p className="tabular-nums text-[11px] text-accent/50 italic">No notes yet.</p>
-            ) : (
-              <div className="space-y-2">
-                {notes.map((note, i) => (
-                  <div key={i} className="flex items-start gap-2">
-                    <textarea
-                      value={note}
-                      onChange={(e) => setNotes((prev) => prev.map((n, idx) => (idx === i ? e.target.value : n)))}
-                      rows={2}
-                      placeholder={`Note ${i + 1}…`}
-                      className={`${FIELD} resize-y flex-1`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setNotes((prev) => prev.filter((_, idx) => idx !== i))}
-                      className="flex-shrink-0 text-accent/50 hover:text-primary transition-colors mt-1"
-                      title="Remove note"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">close</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {error && <p className="tabular-nums text-[11px] text-red-500">{error}</p>}
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-line/30 px-5 py-3 sticky bottom-0 bg-panel z-[60]">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 tabular-nums text-[11px] text-accent/60 hover:text-fg transition-colors font-medium"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={save}
-            disabled={saving || invalid}
-            className="flex items-center gap-2 px-5 py-2 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-sm"
-          >
-            {saving && <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>}
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
+          )}
+        </section>
       </div>
-    </div>
+    </Modal>
   );
+
 }

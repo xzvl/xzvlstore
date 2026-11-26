@@ -1,9 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Order, OrderStatus } from "@/lib/supabase";
-import { SkeletonRows } from "@/components/Skeleton";
+import { nonTaxableSubtotal } from "@/lib/taxable-items";
+import {
+  Alert, Button, ConfirmDialog, EmptyState, IconButton, Input, Modal, PageHeader, PageToolbar,
+  Select, SkeletonRows, StatCard, useToast,
+} from "@/components/admin/ui";
 
 type LedgerEntry = {
   id: string;
@@ -21,7 +24,32 @@ type EntryKind = "custom" | "order" | "dp";
 // A ledger row: either a custom entry from the ledger table, or a read-only
 // entry derived from an order (paid sale, or a pre-order's down payment).
 // `computed` is resolved for every row: the entry's own flag, or the order's.
-type Row = LedgerEntry & { kind: EntryKind; order?: Order; computed: boolean };
+type Row = LedgerEntry & {
+  kind: EntryKind;
+  order?: Order;
+  computed: boolean;
+  /** Orders only: the part of the sale that is taxable (items marked taxable, shipping excluded). */
+  taxableAmount?: number;
+};
+
+// BIR filing periods, as month ranges (1-based, inclusive) of the selected year.
+const BIR_PERIODS: { value: string; label: string; fromMonth: number; toMonth: number }[] = [
+  { value: "q1", label: "BIR Form 1701Q Q1 (Jan–Mar)", fromMonth: 1, toMonth: 3 },
+  { value: "q2", label: "BIR Form 1701Q Q2 (Apr–Jun)", fromMonth: 4, toMonth: 6 },
+  { value: "q3", label: "BIR Form 1701Q Q3 (Jul–Sep)", fromMonth: 7, toMonth: 9 },
+  { value: "ms", label: "BIR Form 1701 MS (Jan–Dec)", fromMonth: 1, toMonth: 12 },
+];
+
+const birSource = (title: string) => (e: { source: string }) =>
+  new RegExp("^bir\\s*(?:-|:|—)\\s*" + title.replace(/'/g, "['’]") + "$", "i").test(e.source.trim());
+const isOwnersCapital = birSource("Owner's Capital");
+const isStocksInventory = birSource("Stocks Inventory");
+
+function taxableOf(o: Order, taxableById: Map<string, boolean>): number {
+  return o.items
+    .filter(it => it.taxable ?? (it.product_id ? taxableById.get(it.product_id) === true : false))
+    .reduce((s, it) => s + (Number(it.subtotal) || 0), 0);
+}
 
 type FormState = {
   title: string;
@@ -82,7 +110,8 @@ function orderLabel(o: Order, skuById: Map<string, string>): string {
 // Confirmed/processing/shipped/completed orders count in full (total + shipping);
 // pre-orders count only their down payment, dated by payment date (falls back
 // to the order date).
-function ordersToRows(orders: Order[], skuById: Map<string, string>): Row[] {
+// With "Show only taxable products" on, non-taxable items are left out of an order's amount.
+function ordersToRows(orders: Order[], skuById: Map<string, string>, taxableById: Map<string, boolean>, taxableOnly: boolean): Row[] {
   return orders.flatMap((o): Row[] => {
     const date = o.payment_date ?? o.created_at;
     const computed = o.ledger_computed !== false;
@@ -90,7 +119,8 @@ function ordersToRows(orders: Order[], skuById: Map<string, string>): Row[] {
       return [{
         id: `order-${o.id}`, kind: "order", order: o, computed,
         title: orderLabel(o, skuById), source: ORDER_SOURCE, type: "incoming",
-        amount: o.estimated_total + orderShippingFee(o), entry_date: date,
+        amount: o.estimated_total + orderShippingFee(o) - (taxableOnly ? nonTaxableSubtotal(o.items, taxableById) : 0), entry_date: date,
+        taxableAmount: taxableOf(o, taxableById),
       }];
     }
     if (o.status === "pre-order" && (o.down_payment ?? 0) > 0) {
@@ -111,7 +141,8 @@ function RowTitle({ row }: { row: Row }) {
       {badge && (
         <span
           title={row.kind === "dp" ? "Down payment" : row.order?.status}
-          className={`inline-flex items-center tabular-nums text-[9px] font-bold uppercase tracking-wider px-1.5 py-px rounded border mr-1.5 align-middle ${badge.className}`}
+          aria-label={row.kind === "dp" ? "Down payment" : `Order status: ${row.order?.status}`}
+          className={`inline-flex items-center tabular-nums text-[12px] font-bold uppercase px-1.5 py-px rounded border mr-1.5 align-middle ${badge.className}`}
         >
           {badge.label}
         </span>
@@ -130,33 +161,69 @@ function ComputeToggle({ row, busy, onToggle }: { row: Row; busy: boolean; onTog
       aria-checked={row.computed}
       disabled={busy}
       onClick={e => { e.stopPropagation(); onToggle(row); }}
+      aria-label="Include in totals"
       title={row.computed ? "Computed in totals — click to exclude" : "Excluded from totals — click to include"}
-      className={`relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-        row.computed ? "bg-primary" : "bg-line"
-      }`}
+      className="ui-focus group inline-flex h-11 w-11 sm:h-8 sm:w-8 flex-shrink-0 items-center justify-center rounded-md disabled:opacity-50"
     >
-      <span className={`inline-block h-3 w-3 rounded-full bg-white shadow transition-transform ${
-        row.computed ? "translate-x-3.5" : "translate-x-0.5"
-      }`} />
+      <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+        row.computed ? "bg-primary" : "bg-line"
+      }`}>
+        <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+          row.computed ? "translate-x-[18px]" : "translate-x-0.5"
+        }`} />
+      </span>
     </button>
   );
 }
 
 // Order rows come from /admin/orders, so they can't be deleted here. The wrapper
 // stops the click so it doesn't open the order popup either.
-function OrderDeleteDisabled({ className = "" }: { className?: string }) {
+function OrderDeleteDisabled() {
   return (
     <span onClick={e => e.stopPropagation()} title="Order entries can't be deleted from the ledger" className="inline-flex cursor-not-allowed">
-      <button type="button" disabled className={`text-accent/20 ${className}`}>
-        <span className="material-symbols-outlined text-[16px]">delete</span>
-      </button>
+      <IconButton icon="delete" label="Delete (not available for order entries)" disabled />
     </span>
   );
 }
 
-const INPUT = "w-full bg-deep border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20";
-const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
-const SELECT = "w-full bg-deep border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
+// Income / expense chip: icon + text, 12px.
+function TypeChip({ type }: { type: "incoming" | "outgoing" }) {
+  const incoming = type === "incoming";
+  return (
+    <span className={`inline-flex items-center gap-1 text-[12px] font-medium capitalize border px-2 py-0.5 rounded-full ${
+      incoming ? "text-success border-success/30 bg-success/10" : "text-danger border-danger/30 bg-danger/10"
+    }`}>
+      <span className="material-symbols-outlined text-[13px]" aria-hidden>{incoming ? "arrow_downward" : "arrow_upward"}</span>
+      {type}
+    </span>
+  );
+}
+
+// Row actions: compute switch + view/edit/delete. Clicks never bubble to the row (which opens the order).
+function RowActions({
+  entry, busy, onToggle, onEdit, onDelete,
+}: {
+  entry: Row; busy: boolean; onToggle: (r: Row) => void; onEdit: (r: Row) => void; onDelete: (r: Row) => void;
+}) {
+  return (
+    <div className="flex items-center justify-end gap-0.5" onClick={e => e.stopPropagation()}>
+      <ComputeToggle row={entry} busy={busy} onToggle={onToggle} />
+      {entry.order ? (
+        <>
+          <span className="inline-flex h-8 w-8 items-center justify-center text-accent/50" title="Click the row to view the order">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden>receipt_long</span>
+          </span>
+          <OrderDeleteDisabled />
+        </>
+      ) : (
+        <>
+          <IconButton icon="edit" label={`Edit ${entry.title}`} onClick={() => onEdit(entry)} />
+          <IconButton icon="delete" label={`Delete ${entry.title}`} onClick={() => onDelete(entry)} className="hover:text-danger" />
+        </>
+      )}
+    </div>
+  );
+}
 
 // Returns current time in Asia/Manila as a datetime-local string (YYYY-MM-DDTHH:mm)
 function nowPH(): string {
@@ -186,6 +253,7 @@ export default function LedgerPage() {
   const [filterYear, setFilterYear] = useState<string>(String(now.getFullYear()));
   const [filterType, setFilterType] = useState<string>("all");
   const [filterSource, setFilterSource] = useState<string>("all");
+  const [filterBir, setFilterBir] = useState<string>("all");
   const [filterKind, setFilterKind] = useState<"all" | "orders" | "custom">("all");
 
   const [viewOrder, setViewOrder] = useState<Row | null>(null);
@@ -199,7 +267,7 @@ export default function LedgerPage() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const modalRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
   const load = () => {
     setLoading(true);
@@ -209,14 +277,22 @@ export default function LedgerPage() {
       json("/api/admin/ledger"),
       json("/api/admin/orders"),
       json("/api/admin/products"),
-    ]).then(([ledger, orders, products]) => {
+      json("/api/admin/site-content"),
+    ]).then(([ledger, orders, products, siteContent]) => {
+      const taxableOnly = (siteContent as { maintenance?: { taxableOnly?: boolean } })?.maintenance?.taxableOnly === true;
       const skuById = new Map<string, string>(
         arr<{ id: string; sku: string | null }>(products)
           .filter(p => p.sku?.trim())
           .map(p => [p.id, p.sku!.trim()])
       );
-      const custom: Row[] = arr<LedgerEntry>(ledger).map(e => ({ ...e, kind: "custom", computed: e.computed !== false }));
-      const orderRows = ordersToRows(arr<Order>(orders), skuById);
+      const custom: Row[] = arr<LedgerEntry>(ledger)
+        // "Show only taxable products": custom entries are limited to the BIR ones.
+        .filter(e => !taxableOnly || /^bir\s*(?:-|:|—)/i.test(e.source.trim()))
+        .map(e => ({ ...e, kind: "custom", computed: e.computed !== false }));
+      const taxableById = new Map<string, boolean>(
+        arr<{ id: string; taxable?: boolean }>(products).map(p => [p.id, p.taxable === true])
+      );
+      const orderRows = ordersToRows(arr<Order>(orders), skuById, taxableById, taxableOnly);
       setEntries(
         [...custom, ...orderRows].sort(
           (a, b) => new Date(b.entry_date).getTime() - new Date(a.entry_date).getTime()
@@ -231,8 +307,12 @@ export default function LedgerPage() {
   // Filtered entries
   const filtered = entries.filter(e => {
     const d = new Date(e.entry_date);
-    const monthMatch = filterMonth === "all" || d.getMonth() + 1 === Number(filterMonth);
-    const yearMatch = filterYear === "" || d.getFullYear() === Number(filterYear);
+    const bir = BIR_PERIODS.find(p => p.value === filterBir);
+    const month = d.getMonth() + 1;
+    // A BIR period replaces the month filter; it always applies to one year
+    // (the selected year, or the current year when "All Years" is chosen).
+    const monthMatch = bir ? month >= bir.fromMonth && month <= bir.toMonth : filterMonth === "all" || month === Number(filterMonth);
+    const yearMatch = bir ? d.getFullYear() === Number(filterYear || now.getFullYear()) : filterYear === "" || d.getFullYear() === Number(filterYear);
     const typeMatch = filterType === "all" || e.type === filterType;
     const sourceMatch = filterSource === "all" || e.source === filterSource;
     const kindMatch =
@@ -248,6 +328,14 @@ export default function LedgerPage() {
   const totalIncoming = computedRows.filter(e => e.type === "incoming").reduce((s, e) => s + e.amount, 0);
   const totalOutgoing = computedRows.filter(e => e.type === "outgoing").reduce((s, e) => s + e.amount, 0);
   const balance = totalIncoming - totalOutgoing;
+
+  // BIR total = (BIR - Owner's Capital − BIR - Stocks Inventory) + taxable items of Facebook / Website orders.
+  const birCapital = computedRows.filter(isOwnersCapital).reduce((s, e) => s + e.amount, 0);
+  const birStocks = computedRows.filter(isStocksInventory).reduce((s, e) => s + e.amount, 0);
+  const birTaxableSales = computedRows
+    .filter(e => e.kind === "order" && e.source === ORDER_SOURCE)
+    .reduce((s, e) => s + (e.taxableAmount ?? 0), 0);
+  const birTotal = birCapital - birStocks + birTaxableSales;
 
   // Optimistic flip; reverts if the save fails (e.g. the DB column isn't added yet).
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -268,7 +356,7 @@ export default function LedgerPage() {
     if (!res?.ok) {
       setRow(!computed);
       const json = await res?.json().catch(() => null);
-      alert(`Couldn't save: ${json?.error ?? "network error"}`);
+      toast.error(`Couldn't save: ${json?.error ?? "network error"}`);
     }
   };
 
@@ -339,305 +427,188 @@ export default function LedgerPage() {
   ).sort((a, b) => b - a);
   if (!years.includes(now.getFullYear())) years.unshift(now.getFullYear());
 
+  const entryToDelete = confirmId ? entries.find(e => e.id === confirmId) : undefined;
+  const titleError = formError === "Title is required." ? formError : undefined;
+  const amountError = formError === "Enter a valid amount." ? formError : undefined;
+  const generalError = formError && !titleError && !amountError ? formError : "";
+
+  const rowOpen = (entry: Row) =>
+    entry.order
+      ? {
+          onClick: () => setViewOrder(entry),
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setViewOrder(entry); }
+          },
+          tabIndex: 0,
+          "aria-label": `View order: ${entry.title}`,
+        }
+      : {};
+
+  const peso = (n: number) => `₱${n.toLocaleString("en-US")}`;
+  const signed = (n: number) => `${n < 0 ? "−" : ""}₱${Math.abs(n).toLocaleString("en-US")}`;
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Ledger</h1>
-        </div>
-        <button
-          onClick={openNew}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-        >
-          <span className="material-symbols-outlined text-[14px]">add</span>
-          Add Entry
-        </button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Ledger"
+        actions={<Button icon="add" onClick={openNew}>Add entry</Button>}
+      />
 
       {/* Summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-panel border border-line/30 p-5 rounded-lg">
-          <div className="flex items-center gap-1.5 tabular-nums text-[10px] text-green-400/70 uppercase mb-2 tracking-wider font-medium">
-            <span className="material-symbols-outlined text-[13px]">arrow_downward</span>
-            Total Incoming
-          </div>
-          <p className="font-semibold text-green-400 text-[22px] tracking-tight">₱{totalIncoming.toLocaleString("en-US")}</p>
-        </div>
-        <div className="bg-panel border border-line/30 p-5 rounded-lg">
-          <div className="flex items-center gap-1.5 tabular-nums text-[10px] text-red-400/70 uppercase mb-2 tracking-wider font-medium">
-            <span className="material-symbols-outlined text-[13px]">arrow_upward</span>
-            Total Outgoing
-          </div>
-          <p className="font-semibold text-red-400 text-[22px] tracking-tight">₱{totalOutgoing.toLocaleString("en-US")}</p>
-        </div>
-        <div className="bg-panel border border-line/30 p-5 rounded-lg">
-          <div className="flex items-center gap-1.5 tabular-nums text-[10px] text-accent/70 uppercase mb-2 tracking-wider font-medium">
-            <span className="material-symbols-outlined text-[13px]">account_balance</span>
-            Balance
-          </div>
-          <p className={` font-semibold text-[22px] tracking-tight ${balance >= 0 ? "text-green-400" : "text-red-400"}`}>
-            {balance < 0 ? "−" : ""}₱{Math.abs(balance).toLocaleString("en-US")}
-          </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard label="Total incoming" icon="arrow_downward" tone="success" value={peso(totalIncoming)} />
+        <StatCard label="Total outgoing" icon="arrow_upward" tone="danger" value={peso(totalOutgoing)} />
+        <StatCard label="Balance" icon="account_balance" tone={balance >= 0 ? "success" : "danger"} value={signed(balance)} />
+        <div title="(BIR - Owner's Capital − BIR - Stocks Inventory) + taxable items from Facebook / Website orders">
+          <StatCard
+            label="BIR total"
+            icon="receipt_long"
+            tone={birTotal >= 0 ? "success" : "danger"}
+            value={signed(birTotal)}
+            hint={`${peso(birCapital)} capital − ${peso(birStocks)} stocks + ${peso(birTaxableSales)} taxable sales`}
+            className="h-full"
+          />
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex bg-panel border border-line/40 rounded-lg p-0.5">
-          {KIND_FILTERS.map(k => (
-            <button
-              key={k.value}
-              onClick={() => setFilterKind(k.value)}
-              className={`tabular-nums text-[12px] px-3 py-1.5 rounded-md transition-colors font-medium ${
-                filterKind === k.value ? "bg-primary text-white shadow-sm" : "text-accent/70 hover:text-fg"
-              }`}
-            >
-              {k.label}
-            </button>
-          ))}
-        </div>
-        <select
-          value={filterMonth}
-          onChange={e => setFilterMonth(e.target.value)}
-          className="bg-panel border border-line/40 text-fg tabular-nums text-[12px] px-4 py-2 focus:outline-none focus:border-primary transition-colors rounded-lg focus:ring-2 focus:ring-primary/20"
-        >
-          <option value="all">All Months</option>
-          {MONTHS.map((m, i) => (
-            <option key={i} value={String(i + 1)}>{m}</option>
-          ))}
-        </select>
-        <select
-          value={filterYear}
-          onChange={e => setFilterYear(e.target.value)}
-          className="bg-panel border border-line/40 text-fg tabular-nums text-[12px] px-4 py-2 focus:outline-none focus:border-primary transition-colors rounded-lg focus:ring-2 focus:ring-primary/20"
-        >
-          <option value="">All Years</option>
-          {years.map(y => (
-            <option key={y} value={String(y)}>{y}</option>
-          ))}
-        </select>
-        <select
-          value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          className="bg-panel border border-line/40 text-fg tabular-nums text-[12px] px-4 py-2 focus:outline-none focus:border-primary transition-colors rounded-lg focus:ring-2 focus:ring-primary/20"
-        >
-          <option value="all">All Types</option>
-          <option value="incoming">Incoming</option>
-          <option value="outgoing">Outgoing</option>
-        </select>
-        <select
-          value={filterSource}
-          onChange={e => setFilterSource(e.target.value)}
-          className="bg-panel border border-line/40 text-fg tabular-nums text-[12px] px-4 py-2 focus:outline-none focus:border-primary transition-colors rounded-lg focus:ring-2 focus:ring-primary/20"
-        >
-          <option value="all">All Source</option>
-          {sources.map(s => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <span className="tabular-nums text-[11px] text-accent/50">
-          {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
-          {excludedCount > 0 && ` · ${excludedCount} not computed`}
-        </span>
+      <div role="group" aria-label="Entry kind" className="mb-3 inline-flex max-w-full overflow-x-auto bg-panel border border-line/40 rounded-lg p-0.5">
+        {KIND_FILTERS.map(k => (
+          <button
+            key={k.value}
+            type="button"
+            aria-pressed={filterKind === k.value}
+            onClick={() => setFilterKind(k.value)}
+            className={`ui-focus whitespace-nowrap text-[13px] px-3 h-10 sm:h-8 rounded-md transition-colors font-medium ${
+              filterKind === k.value ? "bg-primary text-white shadow-sm" : "text-accent/70 hover:text-fg"
+            }`}
+          >
+            {k.label}
+          </button>
+        ))}
       </div>
+      <PageToolbar
+        trailing={
+          <span className="ui-helper tabular-nums" aria-live="polite">
+            {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
+            {excludedCount > 0 && ` · ${excludedCount} not computed`}
+          </span>
+        }
+      >
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <Select label="BIR period" value={filterBir} onChange={e => setFilterBir(e.target.value)} wrapperClassName="col-span-2 sm:col-span-1 sm:w-auto">
+            <option value="all">All BIR and Non BIR Taxable</option>
+            {BIR_PERIODS.map(p => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </Select>
+          <Select label="Month" value={filterMonth} disabled={filterBir !== "all"} onChange={e => setFilterMonth(e.target.value)}>
+            <option value="all">All Months</option>
+            {MONTHS.map((m, i) => (
+              <option key={i} value={String(i + 1)}>{m}</option>
+            ))}
+          </Select>
+          <Select label="Year" value={filterYear} onChange={e => setFilterYear(e.target.value)}>
+            <option value="">All Years</option>
+            {years.map(y => (
+              <option key={y} value={String(y)}>{y}</option>
+            ))}
+          </Select>
+          <Select label="Type" value={filterType} onChange={e => setFilterType(e.target.value)}>
+            <option value="all">All Types</option>
+            <option value="incoming">Incoming</option>
+            <option value="outgoing">Outgoing</option>
+          </Select>
+          <Select label="Source" value={filterSource} onChange={e => setFilterSource(e.target.value)}>
+            <option value="all">All Source</option>
+            {sources.map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </Select>
+        </div>
+      </PageToolbar>
 
-      {/* Table */}
+      {/* List */}
       {loading ? (
         <SkeletonRows />
       ) : filtered.length === 0 ? (
-        <div className="bg-panel border border-line/20 p-12 text-center rounded-lg">
-          <span className="material-symbols-outlined text-[32px] text-accent/40 block mb-3">account_balance_wallet</span>
-          <p className="tabular-nums text-[12px] text-accent/50">No entries for this period.</p>
-        </div>
+        <EmptyState icon="account_balance_wallet" title="No entries for this period" description="Try changing the filters, or add a new entry." />
       ) : (
         <>
-          {/* ── Mobile cards (hidden on md+) ── */}
-          <div className="md:hidden space-y-2">
+          {/* Phones: cards */}
+          <ul className="md:hidden space-y-2">
             {filtered.map(entry => (
-              <div
+              <li
                 key={entry.id}
-                onClick={entry.order ? () => setViewOrder(entry) : undefined}
-                className={`bg-panel border rounded-lg ${entry.order ? "cursor-pointer" : ""} ${
+                {...rowOpen(entry)}
+                className={`ui-focus bg-panel border rounded-lg ${entry.order ? "cursor-pointer" : ""} ${
                   rowBadge(entry)?.card ?? "border-line/20"
                 }`}
               >
-                <div className={`px-4 py-3 space-y-1 ${entry.computed ? "" : "opacity-50"}`}>
-                  {/* Row 1: title */}
-                  <p className="font-semibold text-[13px] text-fg truncate"><RowTitle row={entry} /></p>
-
-                  {/* Row 2: source | date and time */}
-                  <p className="tabular-nums text-[11px] text-accent/60 flex items-center gap-1.5">
-                    <span>{entry.source || "—"}</span>
-                    <span className="text-line/60">|</span>
-                    <span>{formatDate(entry.entry_date)}</span>
+                <div className={`px-4 py-3 space-y-1.5 ${entry.computed ? "" : "opacity-60"}`}>
+                  <p className="font-semibold text-[14px] text-fg break-words"><RowTitle row={entry} /></p>
+                  <p className="tabular-nums text-[12px] text-accent/70">
+                    {entry.source || "—"} · {formatDate(entry.entry_date)}
                   </p>
-
-                  {/* Row 3: type | amount | pencil | trash */}
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <span className={`inline-flex items-center gap-1 tabular-nums text-[9px] uppercase border px-1.5 py-px tracking-wider font-medium rounded ${
-                      entry.type === "incoming"
-                        ? "text-green-400 border-green-400/30 bg-green-400/10"
-                        : "text-red-400 border-red-400/30 bg-red-400/10"
-                    }`}>
-                      <span className="material-symbols-outlined text-[10px]">
-                        {entry.type === "incoming" ? "arrow_downward" : "arrow_upward"}
-                      </span>
-                      {entry.type}
+                  <div className="flex items-center gap-2">
+                    <TypeChip type={entry.type} />
+                    <span className={`tabular-nums font-bold text-[14px] ${entry.type === "incoming" ? "text-success" : "text-danger"} ${entry.computed ? "" : "line-through"}`}>
+                      {entry.type === "outgoing" ? "−" : "+"}{peso(entry.amount)}
                     </span>
-                    <span className="text-line/60 tabular-nums text-[11px]">|</span>
-                    <span className={`tabular-nums font-bold text-[13px] ${entry.type === "incoming" ? "text-green-400" : "text-red-400"} ${entry.computed ? "" : "line-through"}`}>
-                      {entry.type === "outgoing" ? "−" : "+"}₱{entry.amount.toLocaleString("en-US")}
-                    </span>
-                    <span className="flex-1" />
-                    <ComputeToggle row={entry} busy={togglingId === entry.id} onToggle={toggleComputed} />
-                    {entry.order ? (
-                      <>
-                        <span className="material-symbols-outlined text-[16px] text-accent/40" title="View order">receipt_long</span>
-                        <OrderDeleteDisabled />
-                      </>
-                    ) : (
-                      <>
-                        <button onClick={() => openEdit(entry)} className="text-accent/50 hover:text-primary transition-colors" title="Edit">
-                          <span className="material-symbols-outlined text-[16px]">edit</span>
-                        </button>
-                        <button onClick={() => setConfirmId(confirmId === entry.id ? null : entry.id)} className="text-accent/50 hover:text-red-400 transition-colors" title="Delete">
-                          <span className="material-symbols-outlined text-[16px]">delete</span>
-                        </button>
-                      </>
-                    )}
+                    {!entry.computed && <span className="ui-helper">Not computed</span>}
                   </div>
                 </div>
-
-                {/* Delete confirmation */}
-                {confirmId === entry.id && (
-                  <div className="border-t border-red-900/30 bg-red-500/[0.06] px-4 py-3">
-                    <p className="tabular-nums text-[11px] text-red-300 mb-2">
-                      Delete <span className="text-white">{entry.title}</span>? Cannot be undone.
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setConfirmId(null)} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors">Cancel</button>
-                      <button onClick={() => handleDelete(entry.id)} disabled={deletingId === entry.id} className="flex items-center gap-1.5 px-3 py-1 bg-red-600/20 border border-red-600/50 text-red-400 tabular-nums text-[11px] hover:bg-red-600/30 transition-colors disabled:opacity-50 font-medium">
-                        {deletingId === entry.id ? <span className="material-symbols-outlined animate-spin text-[13px]">progress_activity</span> : <span className="material-symbols-outlined text-[13px]">delete</span>}
-                        {deletingId === entry.id ? "Deleting…" : "Delete"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                <div className="border-t border-line/20 px-2 py-1">
+                  <RowActions entry={entry} busy={togglingId === entry.id} onToggle={toggleComputed} onEdit={openEdit} onDelete={r => setConfirmId(r.id)} />
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
 
-          {/* ── Desktop table (hidden below md) ── */}
-          <div className="hidden md:block overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-line/40">
-                {["Title", "Source", "Type", "Amount", "Date", ""].map((h, i) => (
-                  <th key={i} className={`text-left tabular-nums text-[10px] uppercase text-accent/60 px-3 py-3 whitespace-nowrap tracking-wider font-medium ${i >= 3 ? "text-right" : "text-left"} ${i === 0 ? "w-[240px]" : ""}`}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(entry => (
-                <Fragment key={entry.id}>
+          {/* Tablet+: table (scrolls inside its own wrapper if narrow) */}
+          <div className="hidden md:block overflow-x-auto rounded-lg">
+            <table className="w-full border-collapse">
+              <caption className="sr-only">Ledger entries</caption>
+              <thead>
+                <tr className="border-b border-line/40">
+                  {["Title", "Source", "Type", "Amount", "Date", "Actions"].map((h, i) => (
+                    <th key={h} scope="col" className={`text-[13px] font-medium text-accent/70 px-3 py-3 whitespace-nowrap ${i >= 3 ? "text-right" : "text-left"} ${i === 0 ? "w-[240px]" : ""}`}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(entry => (
                   <tr
-                    onClick={entry.order ? () => setViewOrder(entry) : undefined}
-                    className={`border-b border-line/15 hover:bg-panel transition-colors ${entry.order ? "cursor-pointer" : ""} ${
+                    key={entry.id}
+                    {...rowOpen(entry)}
+                    className={`ui-focus border-b border-line/15 hover:bg-panel transition-colors ${entry.order ? "cursor-pointer" : ""} ${
                       rowBadge(entry)?.row ?? ""
                     } ${entry.computed ? "" : "[&>td:not(:last-child)]:opacity-50"}`}
                   >
-                    <td className="px-3 py-3 font-semibold text-[13px] text-fg max-w-[240px] truncate" title={[rowBadge(entry)?.label, entry.title].filter(Boolean).join(" ")}>
+                    <td className="px-3 py-3 font-semibold text-[14px] text-fg max-w-[240px] truncate" title={[rowBadge(entry)?.label, entry.title].filter(Boolean).join(" ")}>
                       <RowTitle row={entry} />
                     </td>
-                    <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 whitespace-nowrap">
+                    <td className="px-3 py-3 tabular-nums text-[13px] text-accent/70 whitespace-nowrap">
                       {entry.source || "—"}
                     </td>
-                    <td className="px-3 py-3">
-                      <span className={`inline-flex items-center gap-1 tabular-nums text-[10px] uppercase border px-2 py-0.5 tracking-wider font-medium rounded ${
-                        entry.type === "incoming"
-                          ? "text-green-400 border-green-400/30 bg-green-400/10"
-                          : "text-red-400 border-red-400/30 bg-red-400/10"
-                      }`}>
-                        <span className="material-symbols-outlined text-[11px]">
-                          {entry.type === "incoming" ? "arrow_downward" : "arrow_upward"}
-                        </span>
-                        {entry.type}
-                      </span>
-                    </td>
-                    <td className={`px-3 py-3 tabular-nums font-bold text-[13px] text-right whitespace-nowrap ${
-                      entry.type === "incoming" ? "text-green-400" : "text-red-400"
+                    <td className="px-3 py-3"><TypeChip type={entry.type} /></td>
+                    <td className={`px-3 py-3 tabular-nums font-bold text-[14px] text-right whitespace-nowrap ${
+                      entry.type === "incoming" ? "text-success" : "text-danger"
                     } ${entry.computed ? "" : "line-through"}`}>
-                      {entry.type === "outgoing" ? "−" : "+"}₱{entry.amount.toLocaleString("en-US")}
+                      {entry.type === "outgoing" ? "−" : "+"}{peso(entry.amount)}
                     </td>
-                    <td className="px-3 py-3 tabular-nums text-[11px] text-accent/60 text-right whitespace-nowrap">
+                    <td className="px-3 py-3 tabular-nums text-[13px] text-accent/70 text-right whitespace-nowrap">
                       {formatDate(entry.entry_date)}
                     </td>
                     <td className="px-3 py-3">
-                      <div className="flex items-center gap-1 justify-end">
-                      <ComputeToggle row={entry} busy={togglingId === entry.id} onToggle={toggleComputed} />
-                      {entry.order ? (
-                        <>
-                          <div className="flex items-center justify-end p-1.5 text-accent/40" title="View order">
-                            <span className="material-symbols-outlined text-[16px]">receipt_long</span>
-                          </div>
-                          <OrderDeleteDisabled className="p-1.5" />
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => openEdit(entry)}
-                            className="p-1.5 text-accent/50 hover:text-primary transition-colors"
-                            title="Edit"
-                          >
-                            <span className="material-symbols-outlined text-[16px]">edit</span>
-                          </button>
-                          <button
-                            onClick={() => setConfirmId(confirmId === entry.id ? null : entry.id)}
-                            className="p-1.5 text-accent/50 hover:text-red-400 transition-colors"
-                            title="Delete"
-                          >
-                            <span className="material-symbols-outlined text-[16px]">delete</span>
-                          </button>
-                        </>
-                      )}
-                      </div>
+                      <RowActions entry={entry} busy={togglingId === entry.id} onToggle={toggleComputed} onEdit={openEdit} onDelete={r => setConfirmId(r.id)} />
                     </td>
                   </tr>
-
-                  {confirmId === entry.id && (
-                    <tr className="border-b border-line/15 bg-red-500/[0.06]">
-                      <td colSpan={6} className="px-5 py-3">
-                        <div className="flex items-center justify-between gap-4">
-                          <p className="tabular-nums text-[11px] text-red-300">
-                            Delete <span className="text-white">{entry.title}</span>? This cannot be undone.
-                          </p>
-                          <div className="flex items-center gap-3 flex-shrink-0">
-                            <button onClick={() => setConfirmId(null)} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors">
-                              Cancel
-                            </button>
-                            <button
-                              onClick={() => handleDelete(entry.id)}
-                              disabled={deletingId === entry.id}
-                              className="flex items-center gap-1.5 px-4 py-1.5 bg-red-600/20 border border-red-600/50 text-red-400 tabular-nums text-[11px] hover:bg-red-600/30 transition-colors disabled:opacity-50 font-medium"
-                            >
-                              {deletingId === entry.id
-                                ? <span className="material-symbols-outlined animate-spin text-[13px]">progress_activity</span>
-                                : <span className="material-symbols-outlined text-[13px]">delete</span>
-                              }
-                              {deletingId === entry.id ? "Deleting…" : "Delete"}
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       )}
@@ -647,108 +618,76 @@ export default function LedgerPage() {
         <OrderModal row={viewOrder} order={viewOrder.order} onClose={() => setViewOrder(null)} formatDate={formatDate} />
       )}
 
-      {/* Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 backdrop-blur-sm">
-          <div
-            ref={modalRef}
-            className="w-full max-w-md bg-canvas border border-line/60 shadow-2xl rounded-lg"
-          >
-            {/* Modal header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-line/30">
-              <div>
-                <p className="tabular-nums text-[13px] font-semibold text-fg">
-                  {editing ? "Edit Entry" : "New Entry"}
-                </p>
-                <h2 className="font-semibold text-[18px] text-fg font-medium">
-                  {editing ? editing.title : "Add Ledger Entry"}
-                </h2>
-              </div>
-              <button onClick={closeModal} className="text-accent/50 hover:text-primary transition-colors">
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={!!entryToDelete}
+        onCancel={() => setConfirmId(null)}
+        onConfirm={() => confirmId && handleDelete(confirmId)}
+        title="Delete this entry?"
+        description={entryToDelete ? `"${entryToDelete.title}" will be permanently deleted. This cannot be undone.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        loading={deletingId !== null}
+      />
 
-            {/* Modal body */}
-            <div className="px-6 py-5 space-y-4">
-              <div>
-                <label className={LABEL}>Title <span className="text-red-400">*</span></label>
-                <input
-                  value={form.title}
-                  onChange={e => set$("title", e.target.value)}
-                  placeholder="e.g. Product Sale, Shipping Fee"
-                  className={INPUT}
-                  autoFocus
-                />
-              </div>
-              <div>
-                <label className={LABEL}>Source</label>
-                <input
-                  value={form.source}
-                  onChange={e => set$("source", e.target.value)}
-                  placeholder="e.g. GCash, Bank, Customer name"
-                  className={INPUT}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={LABEL}>Type <span className="text-red-400">*</span></label>
-                  <select value={form.type} onChange={e => set$("type", e.target.value as "incoming" | "outgoing")} className={SELECT}>
-                    <option value="incoming">Incoming</option>
-                    <option value="outgoing">Outgoing</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={LABEL}>Amount (₱) <span className="text-red-400">*</span></label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.amount}
-                    onChange={e => set$("amount", e.target.value)}
-                    placeholder="0.00"
-                    className={INPUT}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className={LABEL}>Date &amp; Time</label>
-                <input
-                  type="datetime-local"
-                  value={form.entry_date ?? ""}
-                  onChange={e => set$("entry_date", e.target.value)}
-                  className={INPUT}
-                />
-              </div>
-
-              {formError && (
-                <p className="tabular-nums text-[11px] text-red-400 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px]">error</span>
-                  {formError}
-                </p>
-              )}
-            </div>
-
-            {/* Modal footer */}
-            <div className="px-6 py-4 border-t border-line/30 flex items-center justify-end gap-3">
-              <button onClick={closeModal} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors px-4 py-2">
-                Cancel
-              </button>
-              <button
-                onClick={save}
-                disabled={saving}
-                className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-              >
-                {saving
-                  ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-                  : <span className="material-symbols-outlined text-[14px]">save</span>
-                }
-                {saving ? "Saving…" : editing ? "Update" : "Add Entry"}
-              </button>
-            </div>
+      {/* Entry form */}
+      <Modal
+        open={modalOpen}
+        onClose={closeModal}
+        title={editing ? "Edit entry" : "Add ledger entry"}
+        description={editing ? editing.title : undefined}
+        footer={
+          <>
+            <Button variant="outline" onClick={closeModal} className="max-sm:w-full">Cancel</Button>
+            <Button type="submit" form="ledger-entry-form" icon="save" loading={saving} className="max-sm:w-full">
+              {saving ? "Saving…" : editing ? "Update" : "Add entry"}
+            </Button>
+          </>
+        }
+      >
+        <form id="ledger-entry-form" onSubmit={e => { e.preventDefault(); save(); }} className="space-y-4" noValidate>
+          <Input
+            label="Title"
+            required
+            value={form.title}
+            onChange={e => set$("title", e.target.value)}
+            placeholder="e.g. Product Sale, Shipping Fee"
+            error={titleError}
+            autoFocus
+          />
+          <Input
+            label="Source"
+            value={form.source}
+            onChange={e => set$("source", e.target.value)}
+            placeholder="e.g. GCash, Bank, Customer name"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select label="Type" required value={form.type} onChange={e => set$("type", e.target.value as "incoming" | "outgoing")}>
+              <option value="incoming">Incoming</option>
+              <option value="outgoing">Outgoing</option>
+            </Select>
+            <Input
+              label="Amount (₱)"
+              required
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              value={form.amount}
+              onChange={e => set$("amount", e.target.value)}
+              placeholder="0.00"
+              error={amountError}
+            />
           </div>
-        </div>
-      )}
+          <Input
+            label="Date & time"
+            type="datetime-local"
+            value={form.entry_date ?? ""}
+            onChange={e => set$("entry_date", e.target.value)}
+          />
+          {generalError && <Alert tone="danger">{generalError}</Alert>}
+        </form>
+      </Modal>
     </div>
   );
 }
@@ -782,76 +721,57 @@ function OrderModal({
   if (order.tracking_number) details.push(["Tracking #", order.tracking_number]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div
-        onClick={e => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-canvas border border-line/60 shadow-2xl rounded-lg"
-      >
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-line/30">
-          <div className="min-w-0">
-            <p className="tabular-nums text-[13px] font-semibold text-fg">
-              {row.kind === "dp" ? "Pre-order Down Payment" : `${order.status[0].toUpperCase()}${order.status.slice(1)} Order`}
-            </p>
-            <h2 className="font-semibold text-[18px] text-fg truncate"><RowTitle row={row} /></h2>
-          </div>
-          <button onClick={onClose} className="text-accent/50 hover:text-primary transition-colors">
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
+    <Modal
+      open
+      onClose={onClose}
+      title={row.kind === "dp" ? "Pre-order down payment" : `${order.status[0].toUpperCase()}${order.status.slice(1)} order`}
+      description={row.title}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} className="max-sm:w-full">Close</Button>
+          <Button href={`/admin/orders/${order.id}`} icon="open_in_new" className="max-sm:w-full">Open order</Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <dl className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-3">
+          {details.map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="ui-helper">{k}</dt>
+              <dd className="text-[14px] text-fg break-words">{v}</dd>
+            </div>
+          ))}
+        </dl>
 
-        <div className="px-6 py-5 space-y-5">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-            {details.map(([k, v]) => (
-              <div key={k} className="min-w-0">
-                <dt className={LABEL}>{k}</dt>
-                <dd className="text-[13px] text-fg break-words">{v}</dd>
+        <div>
+          <p className="ui-label mb-1.5">Items</p>
+          <div className="border border-line/30 rounded-md divide-y divide-line/20">
+            {order.items.map((it, i) => (
+              <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-[14px]">
+                <span className="text-fg min-w-0 break-words">{it.product} <span className="text-accent/70">×{it.qty}</span></span>
+                <span className="tabular-nums text-fg whitespace-nowrap">{peso(it.subtotal)}</span>
               </div>
             ))}
-          </dl>
-
-          <div>
-            <p className={LABEL}>Items</p>
-            <div className="border border-line/30 rounded-md divide-y divide-line/20">
-              {order.items.map((it, i) => (
-                <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]">
-                  <span className="text-fg min-w-0 truncate">{it.product} <span className="text-accent/60">×{it.qty}</span></span>
-                  <span className="tabular-nums text-fg whitespace-nowrap">{peso(it.subtotal)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5 tabular-nums text-[12px]">
-            <div className="flex justify-between text-accent/70"><span>Items</span><span>{peso(itemsTotal)}</span></div>
-            {discount > 0 && <div className="flex justify-between text-accent/70"><span>Discount</span><span>−{peso(discount)}</span></div>}
-            {shippingFee > 0 && <div className="flex justify-between text-accent/70"><span>Shipping Fee</span><span>{peso(shippingFee)}</span></div>}
-            <div className="flex justify-between text-fg font-semibold"><span>Total</span><span>{peso(grandTotal)}</span></div>
-            {downPayment > 0 && (
-              <div className={`flex justify-between ${row.kind === "dp" ? "text-amber-400 font-semibold" : "text-accent/70"}`}>
-                <span>Down Payment</span><span>{peso(downPayment)}</span>
-              </div>
-            )}
-            {row.kind === "dp" && (
-              <div className="flex justify-between text-accent/70">
-                <span>Remaining Balance</span><span>{peso(Math.max(0, grandTotal - downPayment))}</span>
-              </div>
-            )}
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-line/30 flex items-center justify-end gap-3">
-          <button onClick={onClose} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors px-4 py-2">
-            Close
-          </button>
-          <Link
-            href={`/admin/orders/${order.id}`}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-            Open Order
-          </Link>
+        <div className="space-y-1.5 tabular-nums text-[13px]">
+          <div className="flex justify-between text-accent/70"><span>Items</span><span>{peso(itemsTotal)}</span></div>
+          {discount > 0 && <div className="flex justify-between text-accent/70"><span>Discount</span><span>−{peso(discount)}</span></div>}
+          {shippingFee > 0 && <div className="flex justify-between text-accent/70"><span>Shipping Fee</span><span>{peso(shippingFee)}</span></div>}
+          <div className="flex justify-between text-fg font-semibold"><span>Total</span><span>{peso(grandTotal)}</span></div>
+          {downPayment > 0 && (
+            <div className={`flex justify-between ${row.kind === "dp" ? "text-warning font-semibold" : "text-accent/70"}`}>
+              <span>Down Payment</span><span>{peso(downPayment)}</span>
+            </div>
+          )}
+          {row.kind === "dp" && (
+            <div className="flex justify-between text-accent/70">
+              <span>Remaining Balance</span><span>{peso(Math.max(0, grandTotal - downPayment))}</span>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

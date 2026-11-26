@@ -1,4 +1,6 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { cache } from "react";
+import { activeSalePrice } from "@/lib/sale";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import type { Taxonomy } from "@/lib/supabase";
@@ -11,7 +13,7 @@ import SearchBar from "@/components/SearchBar";
 import BlockedBanner from "@/components/BlockedBanner";
 
 const FIELDS =
-  "id, slug, name, price, sale_price, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
+  "id, slug, name, price, sale_price, sale_start, sale_end, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
 
 function mapProduct(p: Record<string, unknown>): StoreProduct {
   return {
@@ -19,7 +21,7 @@ function mapProduct(p: Record<string, unknown>): StoreProduct {
     slug: (p.slug as string | null) || (p.name as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
     name: p.name as string,
     price: p.price as number,
-    sale_price: (p.sale_price as number | null) ?? null,
+    sale_price: activeSalePrice(p),
     pre_order: (p.pre_order as boolean) ?? false,
     sneak_peek: (p.sneak_peek as boolean) ?? false,
     bundle_only: (p.bundle_only as boolean) ?? false,
@@ -48,6 +50,7 @@ const getFilteredProducts = cache(async function getFilteredProducts(params: {
     .from("products")
     .select(FIELDS)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .or("stock.gt.0,pre_order.eq.true,sneak_peek.eq.true");
 
   if (params.q) {

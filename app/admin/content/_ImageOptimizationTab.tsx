@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { CARD, CARD_TITLE } from "@/components/admin/formKit";
+import { Alert, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, Modal, SkeletonRows, cx } from "@/components/admin/ui";
 import { sizedImageUrl } from "@/lib/image-sizes";
-import { SkeletonRows } from "@/components/Skeleton";
 
 type ImageRow = {
   base: string;
@@ -23,11 +22,11 @@ type Filter = "all" | "unoptimized" | "optimized";
 
 type OptimizeResult = { base: string; status: "optimized" | "skipped" | "error"; message?: string };
 
-const SIZE_PIPS: { key: keyof Pick<ImageRow, "hasSmall" | "hasThumbnail" | "hasMedium" | "hasLarge">; label: string }[] = [
-  { key: "hasSmall", label: "S" },
-  { key: "hasThumbnail", label: "T" },
-  { key: "hasMedium", label: "M" },
-  { key: "hasLarge", label: "L" },
+const SIZE_PIPS: { key: keyof Pick<ImageRow, "hasSmall" | "hasThumbnail" | "hasMedium" | "hasLarge">; label: string; name: string }[] = [
+  { key: "hasSmall", label: "S", name: "Small" },
+  { key: "hasThumbnail", label: "T", name: "Thumbnail" },
+  { key: "hasMedium", label: "M", name: "Medium" },
+  { key: "hasLarge", label: "L", name: "Large" },
 ];
 
 const CONCURRENCY = 3;
@@ -191,243 +190,212 @@ export default function ImageOptimizationTab() {
   }
 
   if (loadError) {
-    return <p className="tabular-nums text-[12px] text-red-400 py-8">Failed to load images from storage.</p>;
+    return <ErrorState title="Failed to load images from storage." onRetry={load} />;
   }
 
   if (!rows) {
-    return (
-      <SkeletonRows />
-    );
+    return <SkeletonRows />;
   }
 
   return (
     <div className="space-y-6">
-      <div className={CARD}>
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <p className={CARD_TITLE}>Image Optimization</p>
-            <p className="tabular-nums text-[11px] text-accent/60 mt-1">
-              Backfills WebP + 4 size variants (small/thumbnail/medium/large) for images uploaded before the
-              optimization pipeline existed. &quot;Optimized&quot; means the original is WebP and all 4 sizes exist.
-            </p>
-          </div>
-          <div className="flex items-center gap-1">
+      <Card>
+        <CardHeader
+          title="Image optimization"
+          description={'Backfills WebP and 4 size variants (small, thumbnail, medium, large) for images uploaded before the optimization pipeline existed. "Optimized" means the original is WebP and all 4 sizes exist.'}
+        />
+        <div className="space-y-4">
+          <div role="group" aria-label="Filter images" className="flex flex-wrap gap-2">
             {(["all", "unoptimized", "optimized"] as Filter[]).map((f) => (
               <button
                 key={f}
                 type="button"
+                aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
-                className={`px-3 py-1.5 tabular-nums text-[10px] uppercase border transition-colors capitalize tracking-wider font-medium ${
+                className={cx(
+                  "ui-focus h-10 rounded-md border px-3 text-[13px] font-medium capitalize transition-colors sm:h-8",
                   filter === f
-                    ? "border-primary/60 bg-primary/10 text-primary"
-                    : "border-line/40 text-accent/60 hover:border-accent/30 hover:text-accent/70"
-                }`}
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-line/60 text-accent/80 hover:border-accent/50 hover:text-fg"
+                )}
               >
                 {f}
               </button>
             ))}
           </div>
-        </div>
 
-        {running && progress && (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between tabular-nums text-[10px] text-accent/70">
-              <span>Optimizing {progress.done} / {progress.total}…</span>
-              <span>{Math.round((progress.done / progress.total) * 100)}%</span>
-            </div>
-            <div className="h-1 w-full bg-fg/[0.05] overflow-hidden">
+          {running && progress && (
+            <div className="space-y-1.5" role="status">
+              <div className="flex items-center justify-between text-[13px] text-accent/80">
+                <span>Optimizing {progress.done} / {progress.total}…</span>
+                <span>{Math.round((progress.done / progress.total) * 100)}%</span>
+              </div>
               <div
-                className="h-full bg-primary transition-all duration-300 ease-out"
-                style={{ width: `${(progress.done / progress.total) * 100}%` }}
-              />
+                className="h-1.5 w-full overflow-hidden rounded-full bg-fg/[0.08]"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={progress.total}
+                aria-valuenow={progress.done}
+                aria-label="Optimization progress"
+              >
+                <div
+                  className="h-full bg-primary transition-all duration-300 ease-out"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {summary && (
-          <div className="border border-line/40 bg-deep px-4 py-3 space-y-1 rounded-md">
-            <p className="tabular-nums text-[11px] text-fg">
-              <span className="text-green-400">{summary.optimized} optimized</span>
-              {" · "}
-              <span className="text-accent/70">{summary.skipped} skipped</span>
-              {summary.error > 0 && <> · <span className="text-red-400">{summary.error} failed</span></>}
-            </p>
-            {summary.errors.map((e, i) => (
-              <p key={i} className="tabular-nums text-[10px] text-primary/80">{e}</p>
-            ))}
-          </div>
-        )}
+          {summary && (
+            <Alert tone={summary.error > 0 ? "warning" : "success"}>
+              <p>
+                {summary.optimized} optimized · {summary.skipped} skipped
+                {summary.error > 0 && <> · {summary.error} failed</>}
+              </p>
+              {summary.errors.map((e, i) => (
+                <p key={i} className="mt-1 break-all text-[12px] text-danger">{e}</p>
+              ))}
+            </Alert>
+          )}
 
-        <div className="flex items-center justify-between border-b border-line/30 pb-2">
-          <label className="flex items-center gap-2 tabular-nums text-[10px] uppercase text-accent/60 cursor-pointer tracking-wider font-medium">
-            <input
-              type="checkbox"
+          <div className="flex flex-col gap-3 border-b border-line/30 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <Checkbox
+              label={`Select all (${filteredRows.length})`}
               checked={allFilteredSelected}
               onChange={toggleSelectAll}
               disabled={running}
-              style={{ accentColor: "rgb(var(--c-primary))" }}
-              className="w-3.5 h-3.5"
             />
-            Select All ({filteredRows.length})
-          </label>
-          <button
-            type="button"
-            disabled={selected.size === 0 || running}
-            onClick={() => setShowPopup(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white tabular-nums text-[10px] uppercase hover:bg-primary/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed tracking-wider font-medium shadow-sm"
-          >
-            {running && <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>}
-            {running && progress ? `Optimizing ${progress.done}/${progress.total}…` : `Optimize Selected (${selected.size})`}
-          </button>
-        </div>
+            <Button disabled={selected.size === 0} loading={running} onClick={() => setShowPopup(true)} className="max-sm:w-full">
+              {running && progress ? `Optimizing ${progress.done}/${progress.total}…` : `Optimize selected (${selected.size})`}
+            </Button>
+          </div>
 
-        <div className="space-y-1.5 max-h-[520px] overflow-y-auto">
           {filteredRows.length === 0 ? (
-            <p className="tabular-nums text-[11px] text-accent/50 py-6 text-center">No images match this filter.</p>
+            <EmptyState icon="photo_library" title="No images match this filter" />
           ) : (
-            filteredRows.map((row) => {
-              const isProcessing = processing.has(row.base);
-              const isJustDone = justDone.has(row.base);
-              const rowError = rowErrors.get(row.base);
-              return (
-                <div
-                  key={row.base}
-                  className={`relative flex items-center gap-3 border px-3 py-2 overflow-hidden transition-colors duration-700 ${
-                    isJustDone
-                      ? "border-green-400/50 bg-green-400/5"
-                      : rowError
-                      ? "border-primary/40 bg-primary/5"
-                      : "border-line/25 bg-deep"
-                  }`}
-                >
-                  {isProcessing && (
-                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-primary animate-pulse" />
-                  )}
-                  <input
-                    type="checkbox"
-                    checked={selected.has(row.base)}
-                    onChange={() => toggleRow(row.base)}
-                    disabled={running}
-                    style={{ accentColor: "rgb(var(--c-primary))" }}
-                    className="w-3.5 h-3.5 flex-shrink-0"
-                  />
-                  <div className="relative w-10 h-10 flex-shrink-0 bg-deep border border-line/20 overflow-hidden rounded-md">
-                    {row.originalUrl ? (
-                      <Image
-                        src={sizedImageUrl(row.originalUrl, "thumbnail") ?? row.originalUrl}
-                        alt=""
-                        fill
-                        sizes="40px"
-                        className="object-cover"
-                        onError={(e) => {
-                          if (e.currentTarget.src !== row.originalUrl) e.currentTarget.src = row.originalUrl!;
-                        }}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[16px] text-accent/40">broken_image</span>
-                      </div>
-                    )}
-                    {isProcessing && (
-                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <span className="material-symbols-outlined animate-spin text-[16px] text-primary">progress_activity</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="tabular-nums text-[11px] text-fg truncate">{row.base}</p>
-                    <p className="tabular-nums text-[10px] text-accent/50">
-                      {rowError ? <span className="text-red-400">{rowError}</span> : formatBytes(row.sizeBytes)}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-1.5 py-0.5 font-mono text-[9px] tracking-widest uppercase border flex-shrink-0 transition-colors duration-700 ${
-                      row.originalExt === "webp"
-                        ? `border-green-400/40 text-green-400 ${isJustDone ? "bg-green-400/20" : ""}`
-                        : "border-line/40 text-accent/60"
+            <ul className="max-h-[520px] space-y-1.5 overflow-y-auto">
+              {filteredRows.map((row) => {
+                const isProcessing = processing.has(row.base);
+                const isJustDone = justDone.has(row.base);
+                const rowError = rowErrors.get(row.base);
+                return (
+                  <li
+                    key={row.base}
+                    className={`relative flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-md border px-3 py-2 transition-colors duration-700 ${
+                      isJustDone
+                        ? "border-success/50 bg-success/5"
+                        : rowError
+                        ? "border-danger/40 bg-danger/5"
+                        : "border-line/25 bg-deep"
                     }`}
                   >
-                    {row.originalExt ?? "—"}
-                  </span>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    {SIZE_PIPS.map((p) => (
+                    {isProcessing && <div className="absolute left-0 right-0 top-0 h-0.5 animate-pulse bg-primary" />}
+                    <input
+                      type="checkbox"
+                      checked={selected.has(row.base)}
+                      onChange={() => toggleRow(row.base)}
+                      disabled={running}
+                      aria-label={`Select ${row.base}`}
+                      className="ui-focus h-4 w-4 flex-shrink-0 accent-[rgb(var(--c-primary))]"
+                    />
+                    <div className="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md border border-line/20 bg-deep">
+                      {row.originalUrl ? (
+                        <Image
+                          src={sizedImageUrl(row.originalUrl, "thumbnail") ?? row.originalUrl}
+                          alt=""
+                          fill
+                          sizes="40px"
+                          className="object-cover"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== row.originalUrl) e.currentTarget.src = row.originalUrl!;
+                          }}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <span className="material-symbols-outlined text-[16px] text-accent/40" aria-hidden>broken_image</span>
+                        </div>
+                      )}
+                      {isProcessing && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/60">
+                          <span className="material-symbols-outlined animate-spin text-[16px] text-primary" aria-hidden>progress_activity</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="truncate text-[13px] text-fg">{row.base}</p>
+                      <p className="text-[12px] text-accent/70">
+                        {rowError ? <span className="text-danger">{rowError}</span> : formatBytes(row.sizeBytes)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        key={p.key}
-                        title={p.key}
-                        className={`w-5 h-5 flex items-center justify-center font-mono text-[9px] border transition-colors duration-700 ${
-                          row[p.key]
-                            ? `border-green-400/40 text-green-400 ${isJustDone ? "bg-green-400/20" : ""}`
-                            : "border-line/30 text-accent/40"
+                        className={`flex-shrink-0 rounded border px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-wide transition-colors duration-700 ${
+                          row.originalExt === "webp"
+                            ? `border-success/40 text-success ${isJustDone ? "bg-success/20" : ""}`
+                            : "border-line/40 text-accent/70"
                         }`}
                       >
-                        {p.label}
+                        {row.originalExt ?? "none"}
                       </span>
-                    ))}
-                  </div>
-                  <span className="w-5 flex-shrink-0 flex items-center justify-center">
-                    {isProcessing ? (
-                      <span className="material-symbols-outlined animate-spin text-[18px] text-primary">progress_activity</span>
-                    ) : rowError ? (
-                      <span className="material-symbols-outlined text-[18px] text-red-400" title={rowError}>error</span>
-                    ) : row.optimized ? (
-                      <span className={`material-symbols-outlined text-[18px] text-green-400 transition-transform duration-500 ${isJustDone ? "scale-125" : ""}`}>
-                        check_circle
+                      <div className="flex items-center gap-1" role="group" aria-label="Size variants">
+                        {SIZE_PIPS.map((p) => (
+                          <span
+                            key={p.key}
+                            title={`${p.name}: ${row[p.key] ? "available" : "missing"}`}
+                            className={`flex h-6 w-6 items-center justify-center rounded border font-mono text-[12px] transition-colors duration-700 ${
+                              row[p.key]
+                                ? `border-success/40 text-success ${isJustDone ? "bg-success/20" : ""}`
+                                : "border-line/30 text-accent/50 line-through"
+                            }`}
+                          >
+                            <span aria-hidden>{p.label}</span>
+                            <span className="sr-only">{`${p.name}: ${row[p.key] ? "available" : "missing"}`}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <span className="flex w-6 flex-shrink-0 items-center justify-center">
+                        {isProcessing ? (
+                          <span className="material-symbols-outlined animate-spin text-[18px] text-primary" role="img" aria-label="Optimizing">progress_activity</span>
+                        ) : rowError ? (
+                          <span className="material-symbols-outlined text-[18px] text-danger" role="img" aria-label="Failed">error</span>
+                        ) : row.optimized ? (
+                          <span
+                            className={`material-symbols-outlined text-[18px] text-success transition-transform duration-500 ${isJustDone ? "scale-125" : ""}`}
+                            role="img"
+                            aria-label="Optimized"
+                          >
+                            check_circle
+                          </span>
+                        ) : (
+                          <span className="material-symbols-outlined text-[18px] text-accent/40" role="img" aria-label="Not optimized">radio_button_unchecked</span>
+                        )}
                       </span>
-                    ) : (
-                      <span className="material-symbols-outlined text-[18px] text-accent/15">radio_button_unchecked</span>
-                    )}
-                  </span>
-                </div>
-              );
-            })
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
-      </div>
+      </Card>
 
-      {showPopup && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-          onClick={() => setShowPopup(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-panel border border-line/40 p-5 space-y-4 rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div>
-              <p className="tabular-nums mb-1 text-[13px] font-semibold text-fg">Before optimizing</p>
-              <p className="tabular-nums text-[12px] text-fg">
-                Delete the original jpg/png/other-format files once their WebP replacement is ready?
-              </p>
-              <p className="tabular-nums text-[10px] text-accent/60 mt-1.5">
-                Keeping them uses more storage but is safer; deleting frees up space immediately.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => runOptimize(false)}
-                className="w-full py-2.5 border border-line/60 text-fg tabular-nums text-[11px] hover:border-primary hover:text-primary transition-colors font-medium"
-              >
-                Keep Originals
-              </button>
-              <button
-                type="button"
-                onClick={() => runOptimize(true)}
-                className="w-full py-2.5 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all font-medium shadow-sm"
-              >
-                Delete Originals
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPopup(false)}
-                className="w-full py-2 text-accent/60 tabular-nums text-[10px] uppercase hover:text-fg transition-colors tracking-wider font-medium"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={showPopup}
+        onClose={() => setShowPopup(false)}
+        variant="dialog"
+        size="sm"
+        title="Before optimizing"
+        description="Delete the original jpg/png/other-format files once their WebP replacement is ready?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setShowPopup(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => runOptimize(false)}>Keep originals</Button>
+            <Button variant="destructive" onClick={() => runOptimize(true)}>Delete originals</Button>
+          </>
+        }
+      >
+        <p className="ui-helper text-[14px]">Keeping them uses more storage but is safer; deleting frees up space immediately.</p>
+      </Modal>
     </div>
   );
 }

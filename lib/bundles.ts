@@ -1,4 +1,6 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { supabase } from "@/lib/supabase";
+import { effectivePrice } from "@/lib/sale";
 import { blocksBundle, type BundleComponent, type BundleItemRef, type DbBundle, type ResolvedBundle } from "@/lib/bundle-types";
 
 const toSlug = (s: string) =>
@@ -14,12 +16,18 @@ export async function resolveBundles(rows: DbBundle[]): Promise<ResolvedBundle[]
   const { data: products } = ids.length
     ? await supabase
         .from("products")
-        .select("id, name, slug, sku, price, sale_price, stock, main_image, image, gallery_images, status, sneak_peek, pre_order")
+        .select("id, name, slug, sku, price, sale_price, sale_start, sale_end, stock, main_image, image, gallery_images, status, sneak_peek, pre_order, taxable")
         .in("id", ids)
     : { data: [] };
   const byId = new Map((products ?? []).map((p) => [p.id as string, p]));
 
-  return rows.map((b) => {
+  // "Show only taxable products": drop bundles that include a hidden (non-taxable) product.
+  const hideNonTaxable = !(await taxableValues()).includes(false);
+  const visible = hideNonTaxable
+    ? rows.filter((b) => (b.items ?? []).every((it) => byId.get(it.product_id)?.taxable !== false))
+    : rows;
+
+  return visible.map((b) => {
     const components: BundleComponent[] = (b.items ?? []).map((it) => {
       const p = byId.get(it.product_id);
       if (!p) {
@@ -36,7 +44,7 @@ export async function resolveBundles(rows: DbBundle[]): Promise<ResolvedBundle[]
         image: (p.main_image as string | null) ?? ((p.image as string | null) || null),
         gallery_images: ((p.gallery_images as string[] | null) ?? []).filter(Boolean),
         qty: it.qty,
-        unit_price: Number(p.sale_price ?? p.price) || 0,
+        unit_price: effectivePrice(p as never) || 0,
         stock: Number(p.stock) || 0,
         pre_order: !!p.pre_order,
         sneak_peek: !!p.sneak_peek,

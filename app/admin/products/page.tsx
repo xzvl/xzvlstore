@@ -1,15 +1,33 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { DbProduct, Taxonomy } from "@/lib/supabase";
 import { reorderVisible } from "@/lib/reorder";
-import { TogglePill } from "./_form";
+import { ToggleRow } from "./_form";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import type { ListCounts } from "@/app/api/admin/products/list-counts/route";
-import { SkeletonRows } from "@/components/Skeleton";
+import {
+  ActionMenu,
+  Alert,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  PageToolbar,
+  SearchInput,
+  SkeletonRows,
+  StatCard,
+  StatusBadge,
+  cx,
+  inputClass,
+  useToast,
+} from "@/components/admin/ui";
 
 type SortKey = "name" | "sku" | "stock" | "brand" | "favorites" | "waitlist";
 
@@ -25,7 +43,7 @@ function ProductTitleLink({ p, className }: { p: DbProduct; className: string })
       rel="noopener noreferrer"
       title="View on store"
       onClick={(e) => e.stopPropagation()}
-      className={`${className} block hover:text-primary hover:underline underline-offset-2 transition-colors`}
+      className={`${className} ui-focus block rounded-sm hover:text-primary hover:underline underline-offset-2 transition-colors`}
     >
       {p.name}
     </a>
@@ -34,6 +52,48 @@ function ProductTitleLink({ p, className }: { p: DbProduct; className: string })
 
 const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`;
 const thumbOf = (p: DbProduct) => p.main_image ?? (p.image || null);
+const stockClass = (n: number) => (n === 0 ? "text-danger" : n <= 5 ? "text-warning" : "text-success");
+
+function Thumb({ p, size }: { p: DbProduct; size: number }) {
+  const src = thumbOf(p);
+  return (
+    <div className="relative flex-shrink-0 overflow-hidden rounded-md border border-line/20 bg-deep" style={{ width: size, height: size }}>
+      {src ? (
+        <Image
+          src={sizedImageUrl(src, "small") ?? src}
+          alt=""
+          fill
+          sizes={`${size}px`}
+          className="object-cover"
+          onError={(e) => {
+            if (e.currentTarget.src !== src) e.currentTarget.src = src;
+          }}
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">
+          <span className="material-symbols-outlined text-[18px] text-accent/40" aria-hidden>image</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cx(
+        "ui-focus inline-flex h-10 items-center gap-1 rounded-md border px-3 text-[13px] font-medium transition-colors sm:h-9",
+        active ? "border-primary bg-primary/10 text-primary" : "border-line/50 text-accent hover:border-accent/40 hover:text-fg"
+      )}
+    >
+      {active && <span className="material-symbols-outlined text-[16px]" aria-hidden>check</span>}
+      {children}
+    </button>
+  );
+}
 
 // ── Quick edit ────────────────────────────────────────────────────────────────
 function QuickEditModal({
@@ -45,29 +105,39 @@ function QuickEditModal({
   onClose: () => void;
   onSaved: (p: DbProduct) => void;
 }) {
-  const [name, setName] = useState(product.name);
-  const [stock, setStock] = useState(String(product.stock));
-  const [price, setPrice] = useState(String(product.price));
-  const [salePrice, setSalePrice] = useState(product.sale_price != null ? String(product.sale_price) : "");
-  const [cost, setCost] = useState(String(product.cost));
-  const [taxable, setTaxable] = useState(product.taxable);
-  const [includeInTotals, setIncludeInTotals] = useState(product.include_in_totals ?? true);
-  const [preOrder, setPreOrder] = useState(product.pre_order);
-  const [sneakPeek, setSneakPeek] = useState(product.sneak_peek);
-  const [bundleOnly, setBundleOnly] = useState(product.bundle_only ?? false);
-  const [newArrival, setNewArrival] = useState(product.new_arrival);
+  const initial = {
+    name: product.name,
+    stock: String(product.stock),
+    price: String(product.price),
+    salePrice: product.sale_price != null ? String(product.sale_price) : "",
+    cost: String(product.cost),
+    taxable: product.taxable,
+    includeInTotals: product.include_in_totals ?? true,
+    preOrder: product.pre_order,
+    sneakPeek: product.sneak_peek,
+    bundleOnly: product.bundle_only ?? false,
+    newArrival: product.new_arrival,
+  };
+  const [name, setName] = useState(initial.name);
+  const [stock, setStock] = useState(initial.stock);
+  const [price, setPrice] = useState(initial.price);
+  const [salePrice, setSalePrice] = useState(initial.salePrice);
+  const [cost, setCost] = useState(initial.cost);
+  const [taxable, setTaxable] = useState(initial.taxable);
+  const [includeInTotals, setIncludeInTotals] = useState(initial.includeInTotals);
+  const [preOrder, setPreOrder] = useState(initial.preOrder);
+  const [sneakPeek, setSneakPeek] = useState(initial.sneakPeek);
+  const [bundleOnly, setBundleOnly] = useState(initial.bundleOnly);
+  const [newArrival, setNewArrival] = useState(initial.newArrival);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dirty =
+    name !== initial.name || stock !== initial.stock || price !== initial.price || salePrice !== initial.salePrice ||
+    cost !== initial.cost || taxable !== initial.taxable || includeInTotals !== initial.includeInTotals ||
+    preOrder !== initial.preOrder || sneakPeek !== initial.sneakPeek || bundleOnly !== initial.bundleOnly ||
+    newArrival !== initial.newArrival;
 
-  const img = thumbOf(product);
   const num = (s: string) => (s.trim() === "" ? 0 : Number(s));
   const effectivePrice = salePrice.trim() !== "" ? num(salePrice) : num(price);
   const unitProfit = effectivePrice - num(cost);
@@ -107,183 +177,70 @@ function QuickEditModal({
     setSaving(false);
   };
 
-  const label = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1 tracking-wider font-medium";
-  const field =
-    "w-full bg-deep border border-line/40 text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      onClick={onClose}
+    <Modal
+      open
+      onClose={onClose}
+      title="Quick edit"
+      description={product.sku ?? "No SKU"}
+      dirty={dirty}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} className="max-sm:w-full">Cancel</Button>
+          <Button onClick={save} loading={saving} disabled={invalid} className="max-sm:w-full">{saving ? "Saving…" : "Save"}</Button>
+        </>
+      }
     >
-      <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-panel border border-line/40 rounded-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-line/30 px-5 py-3">
+      <div className="space-y-4">
+        <div className="flex gap-4">
+          <Thumb p={product} size={96} />
+          <div className="min-w-0 flex-1 space-y-3">
+            <Input label="Product name" required value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <Input label="Stock" type="number" min={0} value={stock} onChange={(e) => setStock(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+          <Input label="Regular price (₱)" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <Input label="Sale price (₱)" type="number" min={0} step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="No sale" />
+          <Input label="Cost (₱)" type="number" min={0} step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} />
           <div>
-            <p className="tabular-nums text-[13px] font-semibold text-fg">Quick Edit</p>
-            <p className="tabular-nums text-[11px] text-accent/60">{product.sku ?? "No SKU"}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center text-accent/60 hover:text-primary transition-colors"
-            title="Close"
-          >
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          {/* Image + name */}
-          <div className="flex gap-4">
-            <div className="relative w-24 h-24 flex-shrink-0 bg-deep border border-line/20 overflow-hidden rounded-md">
-              {img ? (
-                <Image
-                  src={sizedImageUrl(img, "small") ?? img}
-                  alt={product.name}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                  onError={(e) => {
-                    if (e.currentTarget.src !== img) e.currentTarget.src = img;
-                  }}
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[24px] text-accent/40">image</span>
-                </div>
+            <p className="ui-label mb-1.5">Profit / unit</p>
+            <p
+              className={cx(
+                "flex h-11 items-center rounded-md border px-3 text-[14px] font-semibold tabular-nums sm:h-9",
+                num(cost) > 0 && unitProfit < 0 ? "border-danger/30 bg-danger/10 text-danger" : "border-line/30 bg-deep text-fg"
               )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <label className={label} htmlFor="qe-name">Product Name</label>
-              <input
-                id="qe-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className={field}
-                autoFocus
-              />
-              <div className="mt-3">
-                <label className={label} htmlFor="qe-stock">Stocks</label>
-                <input
-                  id="qe-stock"
-                  type="number"
-                  min={0}
-                  value={stock}
-                  onChange={(e) => setStock(e.target.value)}
-                  className={field}
-                />
-              </div>
-            </div>
+            >
+              {num(cost) > 0 ? peso(unitProfit) : "—"}
+            </p>
           </div>
-
-          {/* Prices */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={label} htmlFor="qe-price">Regular Price</label>
-              <input id="qe-price" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className={field} />
-            </div>
-            <div>
-              <label className={label} htmlFor="qe-sale">Sale Price</label>
-              <input id="qe-sale" type="number" min={0} step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} placeholder="—" className={field} />
-            </div>
-            <div>
-              <label className={label} htmlFor="qe-cost">Cost</label>
-              <input id="qe-cost" type="number" min={0} step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} className={field} />
-            </div>
-            <div>
-              <span className={label}>Profit / unit</span>
-              <p className={`tabular-nums text-[12px] font-bold px-3 py-2 border border-line/20 bg-deep rounded-md ${unitProfit >= 0 ? "text-green-400" : "text-primary"}`}>
-                {num(cost) > 0 ? peso(unitProfit) : "—"}
-              </p>
-            </div>
-          </div>
-
-          {/* Flags */}
-          <div className="space-y-2">
-            <TogglePill
-              active={preOrder}
-              onClick={() => setPreOrder((v) => !v)}
-              title="Pre-Order"
-              subtitle={
-                sneakPeek && !preOrder
-                  ? "Turn off Sneak Peek first to enable Pre-Order"
-                  : "Allow customers to place pre-orders for this product"
-              }
-              activeClass="border-orange-400/50 bg-orange-400/10"
-              disabled={sneakPeek && !preOrder}
-            />
-            <TogglePill
-              active={sneakPeek}
-              onClick={() => setSneakPeek((v) => !v)}
-              title="Sneak Peek"
-              subtitle={
-                preOrder && !sneakPeek
-                  ? "Turn off Pre-Order first to enable Sneak Peek"
-                  : "Show this product as a preview only — it can't be bought or added to the cart"
-              }
-              activeClass="border-sky-400/50 bg-sky-400/10"
-              switchClass="bg-sky-400"
-              disabled={preOrder && !sneakPeek}
-            />
-            <TogglePill
-              active={newArrival}
-              onClick={() => setNewArrival((v) => !v)}
-              title="New Arrival"
-              subtitle="Feature this product as a new arrival"
-              activeClass="border-green-400/50 bg-green-400/10"
-              switchClass="bg-green-400"
-            />
-            <TogglePill
-              active={bundleOnly}
-              onClick={() => setBundleOnly((v) => !v)}
-              title="Bundle Product Only"
-              subtitle="Can't be added to the cart on its own — only available through a bundle"
-              activeClass="border-violet-400/50 bg-violet-400/10"
-              switchClass="bg-violet-400"
-            />
-            <TogglePill
-              active={taxable}
-              onClick={() => setTaxable((v) => !v)}
-              title="Taxable"
-              subtitle="Apply tax to this product's price"
-              activeClass="border-primary/50 bg-primary/10"
-            />
-            <TogglePill
-              active={includeInTotals}
-              onClick={() => setIncludeInTotals((v) => !v)}
-              title="Include in Totals"
-              subtitle="Count this product in the Est. Total / Total Profit above"
-              activeClass="border-green-400/50 bg-green-400/10"
-              switchClass="bg-green-400"
-            />
-          </div>
-
-          {error && <p className="tabular-nums text-[11px] text-red-500">{error}</p>}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-line/30 px-5 py-3">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 tabular-nums text-[11px] text-accent/60 hover:text-fg transition-colors font-medium"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={save}
-            disabled={saving || invalid}
-            className="flex items-center gap-2 px-5 py-2 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-sm"
-          >
-            {saving && <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>}
-            {saving ? "Saving…" : "Save"}
-          </button>
+        <div className="space-y-2">
+          <ToggleRow
+            active={preOrder}
+            onClick={() => setPreOrder((v) => !v)}
+            title="Pre-order"
+            subtitle={sneakPeek && !preOrder ? "Turn off Sneak Peek first to enable Pre-Order" : "Allow customers to place pre-orders for this product"}
+            disabled={sneakPeek && !preOrder}
+          />
+          <ToggleRow
+            active={sneakPeek}
+            onClick={() => setSneakPeek((v) => !v)}
+            title="Sneak peek"
+            subtitle={preOrder && !sneakPeek ? "Turn off Pre-Order first to enable Sneak Peek" : "Show this product as a preview only. It can't be bought or added to the cart."}
+            disabled={preOrder && !sneakPeek}
+          />
+          <ToggleRow active={newArrival} onClick={() => setNewArrival((v) => !v)} title="New arrival" subtitle="Feature this product as a new arrival" />
+          <ToggleRow active={bundleOnly} onClick={() => setBundleOnly((v) => !v)} title="Bundle product only" subtitle="Can't be added to the cart on its own. Only available through a bundle." />
+          <ToggleRow active={taxable} onClick={() => setTaxable((v) => !v)} title="Taxable" subtitle="Apply tax to this product's price" />
+          <ToggleRow active={includeInTotals} onClick={() => setIncludeInTotals((v) => !v)} title="Include in totals" subtitle="Count this product in the Est. Total / Total Profit above" />
         </div>
+
+        {error && <Alert tone="danger">{error}</Alert>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -291,6 +248,7 @@ function AdminProductsPageInner() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const toast = useToast();
 
   const q = searchParams.get("q") ?? "";
   const visibility = searchParams.get("visibility") ?? "active";
@@ -310,9 +268,11 @@ function AdminProductsPageInner() {
 
   const [products, setProducts] = useState<DbProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [brands, setBrands] = useState<Taxonomy[]>([]);
   const [categories, setCategories] = useState<Taxonomy[]>([]);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<DbProduct | null>(null);
   const [duplicating, setDuplicating] = useState<string | null>(null);
   // Drag-and-drop reorder. The ref is what the drag handlers read (always current);
   // the state only drives the visuals.
@@ -320,7 +280,6 @@ function AdminProductsPageInner() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
-  const [reorderError, setReorderError] = useState<string | null>(null);
   const [quickEdit, setQuickEdit] = useState<DbProduct | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [listCounts, setListCounts] = useState<ListCounts>({});
@@ -329,12 +288,18 @@ function AdminProductsPageInner() {
 
   const fetch$ = async () => {
     setLoading(true);
-    const [res, countsRes] = await Promise.all([
-      fetch("/api/admin/products"),
-      fetch("/api/admin/products/list-counts").catch(() => null),
-    ]);
-    if (res.ok) setProducts(await res.json());
-    if (countsRes?.ok) setListCounts(await countsRes.json());
+    setLoadError(false);
+    try {
+      const [res, countsRes] = await Promise.all([
+        fetch("/api/admin/products"),
+        fetch("/api/admin/products/list-counts").catch(() => null),
+      ]);
+      if (res.ok) setProducts(await res.json());
+      else setLoadError(true);
+      if (countsRes?.ok) setListCounts(await countsRes.json());
+    } catch {
+      setLoadError(true);
+    }
     setLoading(false);
   };
 
@@ -407,12 +372,17 @@ function AdminProductsPageInner() {
     { value: 0, profit: 0, noCost: 0, excluded: 0 }
   );
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this product? This cannot be undone.")) return;
-    setDeleting(id);
-    const res = await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
-    if (res.ok) setProducts((prev) => prev.filter((p) => p.id !== id));
+  const handleDelete = async (p: DbProduct) => {
+    setDeleting(p.id);
+    const res = await fetch(`/api/admin/products/${p.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setProducts((prev) => prev.filter((x) => x.id !== p.id));
+      toast.success(`Deleted "${p.name}"`);
+    } else {
+      toast.error("Couldn't delete the product.");
+    }
     setDeleting(null);
+    setConfirmDelete(null);
   };
 
   const handleDuplicate = async (p: DbProduct) => {
@@ -446,7 +416,12 @@ function AdminProductsPageInner() {
         social_image: p.social_image,
       }),
     });
-    if (res.ok) await fetch$();
+    if (res.ok) {
+      await fetch$();
+      toast.success(`Duplicated "${p.name}"`);
+    } else {
+      toast.error("Couldn't duplicate the product.");
+    }
     setDuplicating(null);
   };
 
@@ -460,6 +435,8 @@ function AdminProductsPageInner() {
     if (res.ok) {
       const updated = await res.json();
       setProducts((prev) => prev.map((x) => (x.id === p.id ? updated : x)));
+    } else {
+      toast.error("Couldn't update the product.");
     }
   };
 
@@ -473,6 +450,8 @@ function AdminProductsPageInner() {
     if (res.ok) {
       const updated = await res.json();
       setProducts((prev) => prev.map((x) => (x.id === p.id ? updated : x)));
+    } else {
+      toast.error("Couldn't update the product.");
     }
   };
 
@@ -497,7 +476,6 @@ function AdminProductsPageInner() {
     const previous = products;
     setProducts(next);
     setSavingOrder(true);
-    setReorderError(null);
     try {
       const res = await fetch("/api/admin/products/reorder", {
         method: "POST",
@@ -507,8 +485,7 @@ function AdminProductsPageInner() {
       if (!res.ok) throw new Error();
     } catch {
       setProducts(previous);
-      setReorderError("Couldn't save the new order — it was put back.");
-      setTimeout(() => setReorderError(null), 5000);
+      toast.error("Couldn't save the new order. It was put back.");
     } finally {
       setSavingOrder(false);
     }
@@ -558,21 +535,20 @@ function AdminProductsPageInner() {
       }}
       onDragEnd={endDrag}
       title={sort !== null ? "Clear the column sort to reorder" : "Drag to reorder"}
-      className={`w-7 h-7 flex items-center justify-center flex-shrink-0 select-none transition-colors ${
-        canReorder
-          ? "cursor-move text-accent/60 hover:text-primary"
-          : "cursor-not-allowed text-accent/15"
-      }`}
+      aria-label={sort !== null ? "Reordering is off while a column sort is applied" : `Drag to reorder ${p.name}`}
+      className={cx(
+        "flex h-8 w-8 flex-shrink-0 select-none items-center justify-center transition-colors",
+        canReorder ? "cursor-move text-accent/70 hover:text-primary" : "cursor-not-allowed text-accent/20"
+      )}
     >
-      <span className="material-symbols-outlined text-[18px] pointer-events-none">open_with</span>
+      <span className="material-symbols-outlined pointer-events-none text-[20px]" aria-hidden>drag_indicator</span>
     </span>
   );
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
   const profit = (p: DbProduct) => (p.sale_price ?? p.price) - p.cost;
-  const thumb = thumbOf;
 
-  const thBase = "text-left tabular-nums text-[10px] uppercase text-accent/60 px-3 py-3 whitespace-nowrap tracking-wider font-medium";
+  const thBase = "px-3 py-3 text-left text-[12px] font-medium whitespace-nowrap text-accent/70";
 
   const toggleSort = (key: SortKey) =>
     setSort((prev) =>
@@ -581,194 +557,209 @@ function AdminProductsPageInner() {
         : { key, dir: "asc" }
     );
 
-  const SortTh = ({ label, sortKey }: { label: string; sortKey: SortKey }) => {
+  // Plain function (not a component) so it isn't remounted on every render.
+  const sortTh = (label: string, sortKey: SortKey) => {
     const active = sort?.key === sortKey;
     return (
-      <th onClick={() => toggleSort(sortKey)} className={`${thBase} cursor-pointer hover:text-accent/70 select-none transition-colors`}>
-        <span className="flex items-center gap-1">
+      <th scope="col" aria-sort={active ? (sort?.dir === "desc" ? "descending" : "ascending") : "none"} className={thBase}>
+        <button
+          type="button"
+          onClick={() => toggleSort(sortKey)}
+          className="ui-focus -mx-1 inline-flex items-center gap-1 rounded px-1 py-1 hover:text-fg"
+        >
           {label}
-          <span className={`material-symbols-outlined text-[11px] transition-opacity ${active ? "opacity-100 text-primary" : "opacity-0 group-hover:opacity-50"}`}>
-            {active && sort?.dir === "desc" ? "arrow_downward" : "arrow_upward"}
+          <span className={cx("material-symbols-outlined text-[16px]", active ? "text-primary" : "opacity-40")} aria-hidden>
+            {active ? (sort?.dir === "desc" ? "arrow_downward" : "arrow_upward") : "unfold_more"}
           </span>
-        </span>
+          <span className="sr-only">{active ? `, sorted ${sort?.dir === "desc" ? "descending" : "ascending"}` : ", click to sort"}</span>
+        </button>
       </th>
     );
   };
 
+  const badges = (p: DbProduct) => (
+    <>
+      {p.pre_order && <StatusBadge tone="warning" icon="schedule">Pre-order</StatusBadge>}
+      {p.sneak_peek && <StatusBadge tone="info" icon="visibility">Sneak peek</StatusBadge>}
+      {p.status === "inactive" && <StatusBadge tone="neutral" icon="visibility_off">Inactive</StatusBadge>}
+      {p.include_in_totals === false && (
+        <span title="Excluded from Est. Total / Total Profit">
+          <StatusBadge tone="neutral" icon="calculate">Excl. totals</StatusBadge>
+        </span>
+      )}
+    </>
+  );
+
+  const rowActions = (p: DbProduct) => (
+    <div className="flex items-center gap-1.5">
+      <Button size="sm" variant="outline" icon="edit" href={`/admin/products/${p.id}`}>Edit</Button>
+      <IconButton icon="bolt" label={`Quick edit ${p.name}`} variant="outline" onClick={() => setQuickEdit(p)} />
+      <ActionMenu
+        label={`More actions for ${p.name}`}
+        items={[
+          { label: duplicating === p.id ? "Duplicating…" : "Duplicate", icon: "content_copy", disabled: duplicating === p.id, onClick: () => handleDuplicate(p) },
+          { label: p.status === "active" ? "Disable" : "Enable", icon: p.status === "active" ? "visibility_off" : "visibility", onClick: () => toggleStatus(p) },
+          {
+            label: p.include_in_totals === false ? "Include in totals" : "Exclude from totals",
+            icon: "calculate",
+            onClick: () => toggleIncludeInTotals(p),
+          },
+          { label: "Delete", icon: "delete", destructive: true, disabled: deleting === p.id, onClick: () => setConfirmDelete(p) },
+        ]}
+      />
+    </div>
+  );
+
+  const indicatorClass = (indicator: string, tableRow: boolean) =>
+    indicator === "above"
+      ? tableRow ? "[&>td]:shadow-[inset_0_2px_0_0_rgb(var(--c-primary))]" : "shadow-[inset_0_2px_0_0_rgb(var(--c-primary))]"
+      : indicator === "below"
+      ? tableRow ? "[&>td]:shadow-[inset_0_-2px_0_0_rgb(var(--c-primary))]" : "shadow-[inset_0_-2px_0_0_rgb(var(--c-primary))]"
+      : "";
+
+  const stockText = (n: number) => (
+    <span className={cx("font-semibold tabular-nums", stockClass(n))}>{n === 0 ? "0 (out of stock)" : n}</span>
+  );
+
+  const filterSelect = cx(inputClass, "w-auto min-w-[9rem] pr-8 sm:w-auto");
+
   return (
-    <div className="max-w-[1400px] mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Products</h1>
-        </div>
-        <Link
-          href="/admin/products/new"
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
+    <>
+      <PageHeader
+        title="Products"
+        actions={<Button icon="add" href="/admin/products/new">Add product</Button>}
+      />
+
+      {/* Totals */}
+      <div className="mb-4 grid max-w-xl grid-cols-2 gap-3">
+        <div
+          title={`Retail value of stock on hand across the ${displayed.length} listed product${displayed.length === 1 ? "" : "s"}${
+            totals.excluded > 0 ? ` (${totals.excluded} excluded via "Include in totals")` : ""
+          }`}
         >
-          <span className="material-symbols-outlined text-[16px]">add</span>
-          Add Product
-        </Link>
-      </div>
-
-      {/* Search + totals */}
-      <div className="flex flex-col sm:flex-row sm:items-stretch gap-2 sm:gap-3">
-        <div className="flex items-center gap-2 bg-panel border border-line/40 focus-within:border-primary px-4 py-2.5 transition-colors w-full sm:flex-1 sm:max-w-xs rounded-lg">
-          <span className="material-symbols-outlined text-accent/50 text-[16px]">search</span>
-          <input
-            type="text"
-            placeholder="Search by name or SKU…"
-            value={q}
-            onChange={(e) => setParam("q", e.target.value, "")}
-            className="flex-1 bg-transparent text-fg tabular-nums text-[12px] focus:outline-none placeholder:text-accent/40"
+          <StatCard label="Est. total" icon="inventory_2" value={peso(totals.value)} className="h-full !p-3" />
+        </div>
+        <div
+          title={
+            [
+              totals.noCost > 0
+                ? `${totals.noCost} listed product${totals.noCost === 1 ? " has" : "s have"} no cost recorded and ${totals.noCost === 1 ? "is" : "are"} excluded`
+                : "Profit on stock on hand across the listed products",
+              totals.excluded > 0 ? `${totals.excluded} excluded via "Include in totals"` : "",
+            ].filter(Boolean).join("; ")
+          }
+        >
+          <StatCard
+            label={totals.noCost > 0 ? "Total profit*" : "Total profit"}
+            icon="trending_up"
+            tone={totals.profit >= 0 ? "success" : "danger"}
+            value={peso(totals.profit)}
+            hint={totals.noCost > 0 ? `*Excludes ${totals.noCost} without a cost` : undefined}
+            className="h-full !p-3"
           />
-          {q && (
-            <button onClick={() => setParam("q", "", "")} className="text-accent/50 hover:text-primary transition-colors">
-              <span className="material-symbols-outlined text-[14px]">close</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
-          <div
-            className="flex items-center gap-2.5 bg-panel border border-line/40 px-4 py-2 rounded-lg"
-            title={`Retail value of stock on hand across the ${displayed.length} listed product${displayed.length === 1 ? "" : "s"}${
-              totals.excluded > 0 ? ` (${totals.excluded} excluded via "Include in Totals")` : ""
-            }`}
-          >
-            <span className="material-symbols-outlined text-accent/50 text-[18px]">inventory_2</span>
-            <div className="leading-tight">
-              <p className="tabular-nums text-[9px] uppercase text-accent/60 whitespace-nowrap tracking-wider font-medium">Est. Total</p>
-              <p className="tabular-nums text-[14px] font-bold text-fg whitespace-nowrap">{peso(totals.value)}</p>
-            </div>
-          </div>
-
-          <div
-            className="flex items-center gap-2.5 bg-panel border border-line/40 px-4 py-2 rounded-lg"
-            title={
-              [
-                totals.noCost > 0
-                  ? `${totals.noCost} listed product${totals.noCost === 1 ? " has" : "s have"} no cost recorded and ${totals.noCost === 1 ? "is" : "are"} excluded`
-                  : "Profit on stock on hand across the listed products",
-                totals.excluded > 0 ? `${totals.excluded} excluded via "Include in Totals"` : "",
-              ].filter(Boolean).join("; ")
-            }
-          >
-            <span className="material-symbols-outlined text-accent/50 text-[18px]">trending_up</span>
-            <div className="leading-tight">
-              <p className="tabular-nums text-[9px] uppercase text-accent/60 whitespace-nowrap tracking-wider font-medium">
-                Total Profit{totals.noCost > 0 && <span className="text-accent/45">*</span>}
-              </p>
-              <p className={`tabular-nums text-[14px] font-bold whitespace-nowrap ${totals.profit >= 0 ? "text-green-400" : "text-primary"}`}>
-                {peso(totals.profit)}
-              </p>
-            </div>
-          </div>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex items-center gap-3 flex-wrap">
+      {/* Search + filters */}
+      <PageToolbar
+        trailing={
+          <span className="text-[13px] text-accent/70" aria-live="polite">
+            {displayed.length} of {products.length} products
+          </span>
+        }
+      >
+        <SearchInput
+          value={q}
+          onChange={(v) => setParam("q", v, "")}
+          placeholder="Search by name or SKU…"
+          label="Search products"
+          className="w-full sm:max-w-xs sm:flex-1"
+        />
         <select
+          aria-label="Visibility"
           value={visibility}
           onChange={(e) => setParam("visibility", e.target.value, "active")}
-          className="bg-deep border border-line/40 text-accent/60 tabular-nums text-[10px] uppercase px-3 py-1.5 focus:outline-none focus:border-primary transition-colors tracking-wider font-medium rounded-md focus:ring-2 focus:ring-primary/20"
+          className={filterSelect}
         >
-          <option value="all">All Products</option>
+          <option value="all">All products</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
         </select>
-
         <select
+          aria-label="Category"
           value={categoryFilter}
           onChange={(e) => setParam("category", e.target.value, "all")}
-          className="bg-deep border border-line/40 text-accent/60 tabular-nums text-[10px] uppercase px-3 py-1.5 focus:outline-none focus:border-primary transition-colors tracking-wider font-medium rounded-md focus:ring-2 focus:ring-primary/20"
+          className={filterSelect}
         >
-          <option value="all">All Categories</option>
+          <option value="all">All categories</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
-
         <select
+          aria-label="Brand"
           value={brandFilter}
           onChange={(e) => setParam("brand", e.target.value, "all")}
-          className="bg-deep border border-line/40 text-accent/60 tabular-nums text-[10px] uppercase px-3 py-1.5 focus:outline-none focus:border-primary transition-colors tracking-wider font-medium rounded-md focus:ring-2 focus:ring-primary/20"
+          className={filterSelect}
         >
-          <option value="all">All Brands</option>
+          <option value="all">All brands</option>
           {brands.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
         </select>
-
-        <button
-          onClick={() => setParam("preorder", preorderFilter ? "" : "1", "")}
-          className={`px-3 py-1.5 tabular-nums text-[10px] uppercase border transition-colors tracking-wider font-medium ${
-            preorderFilter
-              ? "border-orange-400/60 bg-orange-400/10 text-orange-400"
-              : "border-line/40 text-accent/60 hover:border-accent/30 hover:text-accent/70"
-          }`}
-        >
-          Pre-Order
-        </button>
-
-        <button
-          onClick={() => setParam("sneakpeek", sneakPeekFilter ? "" : "1", "")}
-          className={`px-3 py-1.5 tabular-nums text-[10px] uppercase border transition-colors tracking-wider font-medium ${
-            sneakPeekFilter
-              ? "border-sky-400/60 bg-sky-400/10 text-sky-400"
-              : "border-line/40 text-accent/60 hover:border-accent/30 hover:text-accent/70"
-          }`}
-        >
-          Sneak Peek
-        </button>
-
-        <button
-          onClick={() => setParam("taxable", taxableFilter ? "" : "1", "")}
-          className={`px-3 py-1.5 tabular-nums text-[10px] uppercase border transition-colors tracking-wider font-medium ${
-            taxableFilter
-              ? "border-primary bg-primary/10 text-primary"
-              : "border-line/40 text-accent/60 hover:border-accent/30 hover:text-accent/70"
-          }`}
-        >
-          Taxable
-        </button>
-
-        {/* Clear filters */}
+        <FilterChip active={preorderFilter} onClick={() => setParam("preorder", preorderFilter ? "" : "1", "")}>Pre-order</FilterChip>
+        <FilterChip active={sneakPeekFilter} onClick={() => setParam("sneakpeek", sneakPeekFilter ? "" : "1", "")}>Sneak peek</FilterChip>
+        <FilterChip active={taxableFilter} onClick={() => setParam("taxable", taxableFilter ? "" : "1", "")}>Taxable</FilterChip>
         {isFiltered && (
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="close"
             onClick={() => {
               setSort(null);
               router.replace(pathname, { scroll: false });
             }}
-            className="flex items-center gap-1 tabular-nums text-[10px] uppercase text-accent/50 hover:text-primary transition-colors tracking-wider font-medium"
           >
-            <span className="material-symbols-outlined text-[12px]">close</span>
-            Clear
-          </button>
+            Clear filters
+          </Button>
         )}
-
-        {reorderError && (
-          <span className="tabular-nums text-[10px] text-red-400">{reorderError}</span>
-        )}
-
-        {/* Count */}
-        <span className="ml-auto tabular-nums text-[10px] text-accent/50">
-          {displayed.length} / {products.length}
-        </span>
-      </div>
+      </PageToolbar>
 
       {/* Product list */}
       {loading ? (
         <SkeletonRows />
+      ) : loadError ? (
+        <ErrorState title="Couldn't load products" description="Check your connection and try again." onRetry={fetch$} />
       ) : displayed.length === 0 ? (
-        <div className="text-center py-12 tabular-nums text-[12px] text-accent/50">
-          {isFiltered ? "No products match the current filters." : "No products yet."}
-        </div>
+        isFiltered ? (
+          <EmptyState
+            icon="search_off"
+            title="No products match"
+            description="Try a different search or clear the filters."
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSort(null);
+                  router.replace(pathname, { scroll: false });
+                }}
+              >
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon="inventory_2"
+            title="No products yet"
+            description="Add your first product to start selling."
+            action={<Button icon="add" href="/admin/products/new">Add product</Button>}
+          />
+        )
       ) : (
         <>
           {/* ── Mobile cards (hidden on md+) ── */}
-          <div className="md:hidden space-y-2">
+          <div className="space-y-2 md:hidden">
             {displayed.map((p) => {
               const drop = dropTarget(p.id);
               return (
@@ -777,165 +768,78 @@ function AdminProductsPageInner() {
                   data-product-row
                   onDragOver={drop.onDragOver}
                   onDrop={drop.onDrop}
-                  className={`flex gap-2 bg-panel border border-line/30 p-3 rounded-lg ${
-                    p.status === "inactive" ? "opacity-40" : ""
-                  } ${drop.dragging ? "!opacity-30" : ""} ${
-                    drop.indicator === "above" ? "shadow-[inset_0_2px_0_0_rgb(var(--c-primary))]" : drop.indicator === "below" ? "shadow-[inset_0_-2px_0_0_rgb(var(--c-primary))]" : ""
-                  }`}
+                  className={cx(
+                    "flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
+                    p.status === "inactive" && "opacity-70",
+                    drop.dragging && "!opacity-30",
+                    indicatorClass(drop.indicator, false)
+                  )}
                 >
-                  {/* Move handle */}
-                  <div className="flex items-center -ml-1">{renderHandle(p)}</div>
+                  <div className="-ml-1 flex items-center">{renderHandle(p)}</div>
+                  <Thumb p={p} size={64} />
 
-                  {/* Left: image */}
-                  <div className="relative w-16 h-16 flex-shrink-0 bg-deep border border-line/20 overflow-hidden rounded-md">
-                    {thumb(p) ? (
-                      <Image
-                        src={sizedImageUrl(thumb(p), "small") ?? thumb(p)!}
-                        alt={p.name}
-                        fill
-                        sizes="64px"
-                        className="object-cover"
-                        onError={(e) => {
-                          const original = thumb(p)!;
-                          if (e.currentTarget.src !== original) e.currentTarget.src = original;
-                        }}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[20px] text-accent/40">image</span>
-                      </div>
-                    )}
-                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <ProductTitleLink p={p} className="text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]" />
+                    <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{badges(p)}</div>
 
-                  {/* Right: details */}
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    {/* Row 1: name + badges */}
-                    <div className="flex items-start gap-2 flex-wrap">
-                      <ProductTitleLink p={p} className="font-bold text-[13px] text-fg leading-tight truncate" />
-                      {p.pre_order && (
-                        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-orange-400/30 bg-orange-400/10 text-orange-400 flex-shrink-0 tracking-wider font-medium rounded">
-                          pre-order
-                        </span>
-                      )}
-                      {p.sneak_peek && (
-                        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-sky-400/30 bg-sky-400/10 text-sky-400 flex-shrink-0 tracking-wider font-medium rounded">
-                          sneak peek
-                        </span>
-                      )}
-                      {p.status === "inactive" && (
-                        <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-accent/20 bg-accent/5 text-accent/60 flex-shrink-0 tracking-wider font-medium rounded">
-                          inactive
-                        </span>
-                      )}
-                      {p.include_in_totals === false && (
-                        <span
-                          className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-accent/20 bg-accent/5 text-accent/60 flex-shrink-0 tracking-wider font-medium rounded"
-                          title="Excluded from Est. Total / Total Profit"
-                        >
-                          excl. totals
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Row 2: brand | Stocks */}
-                    <p className="tabular-nums text-[11px] text-accent/70">
-                      <span>{p.brand_id && brandMap[p.brand_id] ? brandMap[p.brand_id] : "—"}</span>
-                      <span className="mx-1.5 text-line/60">|</span>
-                      <span>
-                        Stocks:{" "}
-                        <span className={`font-bold ${p.stock === 0 ? "text-red-400" : p.stock <= 5 ? "text-yellow-400" : "text-green-400"}`}>
-                          {p.stock}
-                        </span>
-                      </span>
-                      <span className="mx-1.5 text-line/60">|</span>
+                    <p className="text-[13px] text-accent/80">
+                      <span>{p.brand_id && brandMap[p.brand_id] ? brandMap[p.brand_id] : "No brand"}</span>
+                      <span className="mx-1.5 text-line">|</span>
+                      <span>Stock: {stockText(p.stock)}</span>
+                    </p>
+                    <p className="flex flex-wrap gap-x-3 text-[13px] text-accent/80">
                       <span title="Favorites">
-                        <span className="material-symbols-outlined text-[12px] align-[-2px] mr-0.5">favorite</span>
-                        <span className={favCount(p) ? "text-fg font-bold" : ""}>{favCount(p)}</span>
+                        <span className="material-symbols-outlined mr-0.5 align-[-3px] text-[14px]" aria-hidden>favorite</span>
+                        <span className="sr-only">Favorites: </span>
+                        <span className={favCount(p) ? "font-semibold text-fg" : ""}>{favCount(p)}</span>
                       </span>
-                      <span className="mx-1.5 text-line/60">|</span>
                       <span title="Waitlist">
-                        <span className="material-symbols-outlined text-[12px] align-[-2px] mr-0.5">notifications</span>
-                        <span className={waitCount(p) ? "text-fg font-bold" : ""}>{waitCount(p)}</span>
+                        <span className="material-symbols-outlined mr-0.5 align-[-3px] text-[14px]" aria-hidden>notifications</span>
+                        <span className="sr-only">Waitlist: </span>
+                        <span className={waitCount(p) ? "font-semibold text-fg" : ""}>{waitCount(p)}</span>
                       </span>
                     </p>
 
-                    {/* Row 3: Price | Cost | Profit */}
-                    <p className="tabular-nums text-[11px] text-accent/70 flex flex-wrap gap-x-3">
+                    <p className="flex flex-wrap gap-x-3 text-[13px] text-accent/80">
                       <span>
                         Price:{" "}
-                        <span className="text-fg font-bold">
-                          ₱{(p.sale_price ?? p.price).toLocaleString()}
-                        </span>
-                        {p.sale_price && (
-                          <span className="line-through text-accent/50 ml-1">₱{p.price.toLocaleString()}</span>
-                        )}
+                        <span className="font-semibold text-fg">₱{(p.sale_price ?? p.price).toLocaleString()}</span>
+                        {p.sale_price && <span className="ml-1 text-accent/60 line-through">₱{p.price.toLocaleString()}</span>}
                       </span>
-                      <span>
-                        Cost:{" "}
-                        <span className="text-fg">
-                          {p.cost > 0 ? `₱${p.cost.toLocaleString()}` : "—"}
-                        </span>
-                      </span>
+                      <span>Cost: <span className="text-fg">{p.cost > 0 ? `₱${p.cost.toLocaleString()}` : "—"}</span></span>
                       <span>
                         Profit:{" "}
-                        <span className={`font-bold ${profit(p) >= 0 ? "text-green-400" : "text-primary"}`}>
+                        <span className={cx("font-semibold", profit(p) >= 0 ? "text-success" : "text-danger")}>
                           {p.cost > 0 ? `₱${profit(p).toLocaleString()}` : "—"}
                         </span>
                       </span>
                     </p>
 
-                    {/* Row 4: actions */}
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      <button onClick={() => setQuickEdit(p)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Quick edit">
-                        <span className="material-symbols-outlined text-[13px]">bolt</span>
-                      </button>
-                      <Link href={`/admin/products/${p.id}`} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Edit">
-                        <span className="material-symbols-outlined text-[13px]">edit</span>
-                      </Link>
-                      <button onClick={() => handleDuplicate(p)} disabled={duplicating === p.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors disabled:opacity-40" title="Duplicate">
-                        <span className="material-symbols-outlined text-[13px]">{duplicating === p.id ? "progress_activity" : "content_copy"}</span>
-                      </button>
-                      <button onClick={() => toggleStatus(p)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-blue-400 hover:text-blue-400 transition-colors" title={p.status === "active" ? "Disable" : "Enable"}>
-                        <span className="material-symbols-outlined text-[13px]">{p.status === "active" ? "visibility_off" : "visibility"}</span>
-                      </button>
-                      <button
-                        onClick={() => toggleIncludeInTotals(p)}
-                        className={`w-7 h-7 flex items-center justify-center border transition-colors ${
-                          p.include_in_totals === false
-                            ? "border-line/40 text-accent/40 hover:border-green-400 hover:text-green-400"
-                            : "border-green-400/40 text-green-400 hover:border-green-400 hover:text-green-400"
-                        }`}
-                        title={p.include_in_totals === false ? "Excluded from Est. Total / Total Profit — tap to include" : "Included in Est. Total / Total Profit — tap to exclude"}
-                      >
-                        <span className="material-symbols-outlined text-[13px]">calculate</span>
-                      </button>
-                      <button onClick={() => handleDelete(p.id)} disabled={deleting === p.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-red-500 hover:text-red-500 transition-colors disabled:opacity-40" title="Delete">
-                        <span className="material-symbols-outlined text-[13px]">delete</span>
-                      </button>
-                    </div>
+                    <div className="pt-0.5">{rowActions(p)}</div>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {/* ── Desktop table (hidden below md) ── */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full border-collapse min-w-[1040px]">
+          {/* ── Tablet+ table (hidden below md) ── */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[1040px] border-collapse">
+              <caption className="sr-only">Products</caption>
               <thead>
-                <tr className="border-b border-line/40 group">
-                  <th className={`${thBase} w-8 px-1`}></th>
-                  <th className={thBase}>Image</th>
-                  <SortTh label="Name" sortKey="name" />
-                  <SortTh label="SKU" sortKey="sku" />
-                  <SortTh label="Stock" sortKey="stock" />
-                  <th className={thBase}>Price</th>
-                  <th className={thBase}>Cost</th>
-                  <th className={thBase}>Profit</th>
-                  <SortTh label="Brand" sortKey="brand" />
-                  <SortTh label="Favorites" sortKey="favorites" />
-                  <SortTh label="Waitlist" sortKey="waitlist" />
-                  <th className={thBase}></th>
+                <tr className="border-b border-line/40">
+                  <th scope="col" className={`${thBase} w-8 px-1`}><span className="sr-only">Reorder</span></th>
+                  <th scope="col" className={thBase}><span className="sr-only">Image</span></th>
+                  {sortTh("Name", "name")}
+                  {sortTh("SKU", "sku")}
+                  {sortTh("Stock", "stock")}
+                  <th scope="col" className={thBase}>Price</th>
+                  <th scope="col" className={thBase}>Cost</th>
+                  <th scope="col" className={thBase}>Profit</th>
+                  {sortTh("Brand", "brand")}
+                  {sortTh("Favorites", "favorites")}
+                  {sortTh("Waitlist", "waitlist")}
+                  <th scope="col" className={thBase}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -947,103 +851,43 @@ function AdminProductsPageInner() {
                       data-product-row
                       onDragOver={drop.onDragOver}
                       onDrop={drop.onDrop}
-                      className={`border-b border-line/15 hover:bg-panel transition-colors ${p.status === "inactive" ? "opacity-40" : ""} ${drop.dragging ? "!opacity-30" : ""} ${
-                        drop.indicator === "above" ? "[&>td]:shadow-[inset_0_2px_0_0_rgb(var(--c-primary))]" : drop.indicator === "below" ? "[&>td]:shadow-[inset_0_-2px_0_0_rgb(var(--c-primary))]" : ""
-                      }`}
+                      className={cx(
+                        "border-b border-line/15 transition-colors hover:bg-panel",
+                        p.status === "inactive" && "opacity-70",
+                        drop.dragging && "!opacity-30",
+                        indicatorClass(drop.indicator, true)
+                      )}
                     >
-                      <td className="pl-2 pr-0 py-3 w-8">{renderHandle(p)}</td>
+                      <td className="w-8 py-3 pl-2 pr-0">{renderHandle(p)}</td>
+                      <td className="px-3 py-3"><Thumb p={p} size={44} /></td>
                       <td className="px-3 py-3">
-                        <div className="w-10 h-10 relative bg-deep border border-line/20 overflow-hidden flex-shrink-0 rounded-md">
-                          {thumb(p) ? (
-                            <Image
-                              src={sizedImageUrl(thumb(p), "small") ?? thumb(p)!}
-                              alt={p.name}
-                              fill
-                              sizes="40px"
-                              className="object-cover"
-                              onError={(e) => {
-                                const original = thumb(p)!;
-                                if (e.currentTarget.src !== original) e.currentTarget.src = original;
-                              }}
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <span className="material-symbols-outlined text-[14px] text-accent/40">image</span>
-                            </div>
-                          )}
-                        </div>
+                        <ProductTitleLink p={p} className="max-w-[200px] truncate text-[14px] font-semibold leading-tight text-fg" />
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 empty:hidden">{badges(p)}</div>
                       </td>
-                      <td className="px-3 py-3">
-                        <ProductTitleLink p={p} className="font-bold text-[13px] text-fg leading-tight max-w-[180px] truncate" />
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {p.pre_order && <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-orange-400/30 bg-orange-400/10 text-orange-400 tracking-wider font-medium rounded">pre-order</span>}
-                          {p.sneak_peek && <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-sky-400/30 bg-sky-400/10 text-sky-400 tracking-wider font-medium rounded">sneak peek</span>}
-                          {p.status === "inactive" && <span className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-accent/20 bg-accent/5 text-accent/60 tracking-wider font-medium rounded">inactive</span>}
-                          {p.include_in_totals === false && (
-                            <span
-                              className="tabular-nums text-[9px] uppercase px-1.5 py-px border border-accent/20 bg-accent/5 text-accent/60 tracking-wider font-medium rounded"
-                              title="Excluded from Est. Total / Total Profit"
-                            >
-                              excl. totals
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 whitespace-nowrap">{p.sku ?? <span className="text-accent/40">—</span>}</td>
-                      <td className="px-3 py-3">
-                        <span className={`tabular-nums text-[12px] font-bold ${p.stock === 0 ? "text-red-400" : p.stock <= 5 ? "text-yellow-400" : "text-green-400"}`}>{p.stock}</span>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-3 py-3 text-[13px] text-accent/80">{p.sku ?? <span className="text-accent/50">—</span>}</td>
+                      <td className="px-3 py-3 text-[14px]">{stockText(p.stock)}</td>
+                      <td className="whitespace-nowrap px-3 py-3">
                         {p.sale_price ? (
                           <div className="flex flex-col leading-tight">
-                            <span className="tabular-nums text-[12px] font-bold text-primary">₱{p.sale_price.toLocaleString()}</span>
-                            <span className="tabular-nums text-[10px] text-accent/60 line-through">₱{p.price.toLocaleString()}</span>
+                            <span className="text-[14px] font-semibold tabular-nums text-primary">₱{p.sale_price.toLocaleString()}</span>
+                            <span className="text-[12px] tabular-nums text-accent/70 line-through">₱{p.price.toLocaleString()}</span>
                           </div>
                         ) : (
-                          <span className="tabular-nums text-[12px] text-fg">₱{p.price.toLocaleString()}</span>
+                          <span className="text-[14px] tabular-nums text-fg">₱{p.price.toLocaleString()}</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 whitespace-nowrap">{p.cost > 0 ? `₱${p.cost.toLocaleString()}` : <span className="text-accent/40">—</span>}</td>
-                      <td className="px-3 py-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-3 py-3 text-[14px] tabular-nums text-accent/80">{p.cost > 0 ? `₱${p.cost.toLocaleString()}` : <span className="text-accent/50">—</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-3">
                         {p.cost > 0 ? (
-                          <span className={`tabular-nums text-[12px] font-bold ${profit(p) >= 0 ? "text-green-400" : "text-primary"}`}>₱{profit(p).toLocaleString()}</span>
+                          <span className={cx("text-[14px] font-semibold tabular-nums", profit(p) >= 0 ? "text-success" : "text-danger")}>₱{profit(p).toLocaleString()}</span>
                         ) : (
-                          <span className="tabular-nums text-[12px] text-accent/40">—</span>
+                          <span className="text-[14px] text-accent/50">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 max-w-[120px] truncate">{p.brand_id && brandMap[p.brand_id] ? brandMap[p.brand_id] : <span className="text-accent/40">—</span>}</td>
-                      <td className={`px-3 py-3 tabular-nums text-[12px] ${favCount(p) ? "text-fg font-bold" : "text-accent/40"}`}>{favCount(p)}</td>
-                      <td className={`px-3 py-3 tabular-nums text-[12px] ${waitCount(p) ? "text-fg font-bold" : "text-accent/40"}`}>{waitCount(p)}</td>
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <button onClick={() => setQuickEdit(p)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Quick edit">
-                            <span className="material-symbols-outlined text-[13px]">bolt</span>
-                          </button>
-                          <Link href={`/admin/products/${p.id}`} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Edit">
-                            <span className="material-symbols-outlined text-[13px]">edit</span>
-                          </Link>
-                          <button onClick={() => handleDuplicate(p)} disabled={duplicating === p.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors disabled:opacity-40" title="Duplicate">
-                            <span className="material-symbols-outlined text-[13px]">{duplicating === p.id ? "progress_activity" : "content_copy"}</span>
-                          </button>
-                          <button onClick={() => toggleStatus(p)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-blue-400 hover:text-blue-400 transition-colors" title={p.status === "active" ? "Disable" : "Enable"}>
-                            <span className="material-symbols-outlined text-[13px]">{p.status === "active" ? "visibility_off" : "visibility"}</span>
-                          </button>
-                          <button
-                            onClick={() => toggleIncludeInTotals(p)}
-                            className={`w-7 h-7 flex items-center justify-center border transition-colors ${
-                              p.include_in_totals === false
-                                ? "border-line/40 text-accent/40 hover:border-green-400 hover:text-green-400"
-                                : "border-green-400/40 text-green-400 hover:border-green-400 hover:text-green-400"
-                            }`}
-                            title={p.include_in_totals === false ? "Excluded from Est. Total / Total Profit — click to include" : "Included in Est. Total / Total Profit — click to exclude"}
-                          >
-                            <span className="material-symbols-outlined text-[13px]">calculate</span>
-                          </button>
-                          <button onClick={() => handleDelete(p.id)} disabled={deleting === p.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-red-500 hover:text-red-500 transition-colors disabled:opacity-40" title="Delete">
-                            <span className="material-symbols-outlined text-[13px]">delete</span>
-                          </button>
-                        </div>
-                      </td>
+                      <td className="max-w-[140px] truncate px-3 py-3 text-[13px] text-accent/80">{p.brand_id && brandMap[p.brand_id] ? brandMap[p.brand_id] : <span className="text-accent/50">—</span>}</td>
+                      <td className={cx("px-3 py-3 text-[14px] tabular-nums", favCount(p) ? "font-semibold text-fg" : "text-accent/50")}>{favCount(p)}</td>
+                      <td className={cx("px-3 py-3 text-[14px] tabular-nums", waitCount(p) ? "font-semibold text-fg" : "text-accent/50")}>{waitCount(p)}</td>
+                      <td className="px-3 py-3">{rowActions(p)}</td>
                     </tr>
                   );
                 })}
@@ -1061,18 +905,28 @@ function AdminProductsPageInner() {
           onSaved={(updated) => {
             setProducts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
             setQuickEdit(null);
+            toast.success("Product updated");
           }}
         />
       )}
-    </div>
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && handleDelete(confirmDelete)}
+        title="Delete this product?"
+        description={confirmDelete ? `"${confirmDelete.name}" will be permanently deleted. This can't be undone.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        loading={!!deleting}
+      />
+    </>
   );
 }
 
 export default function AdminProductsPage() {
   return (
-    <Suspense fallback={
-      <SkeletonRows />
-    }>
+    <Suspense fallback={<SkeletonRows />}>
       <AdminProductsPageInner />
     </Suspense>
   );

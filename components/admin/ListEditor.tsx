@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Button, IconButton } from "@/components/admin/ui";
 
 // Editable, reorderable list of items (nav links, social links…). Each row gets
 // move up/down + remove buttons; `renderItem` draws the item's own fields.
@@ -31,59 +32,34 @@ export default function ListEditor<T>({
     onChange(next);
   };
 
-  const iconBtn =
-    "w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 transition-colors disabled:opacity-20 disabled:cursor-not-allowed";
-
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
-        <div key={i} className="border border-line/30 bg-canvas p-4 rounded-lg">
-          <div className="flex items-center justify-between mb-3">
-            <span className="tabular-nums text-[10px] text-accent/70 uppercase tracking-wider font-medium">
+        <div key={i} className="rounded-lg border border-line/30 bg-canvas p-3 sm:p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-fg">
               {itemLabel} {i + 1}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => move(i, -1)}
-                disabled={i === 0}
-                className={`${iconBtn} hover:border-accent/50 hover:text-fg`}
-                title="Move up"
-              >
-                <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
-              </button>
-              <button
-                type="button"
+            </h3>
+            <div className="flex items-center gap-1">
+              <IconButton icon="arrow_upward" label={`Move ${itemLabel} ${i + 1} up`} variant="outline" onClick={() => move(i, -1)} disabled={i === 0} />
+              <IconButton
+                icon="arrow_downward"
+                label={`Move ${itemLabel} ${i + 1} down`}
+                variant="outline"
                 onClick={() => move(i, 1)}
                 disabled={i === items.length - 1}
-                className={`${iconBtn} hover:border-accent/50 hover:text-fg`}
-                title="Move down"
-              >
-                <span className="material-symbols-outlined text-[14px]">arrow_downward</span>
-              </button>
+              />
               {items.length > minItems && (
-                <button
-                  type="button"
-                  onClick={() => remove(i)}
-                  className={`${iconBtn} hover:border-red-500 hover:text-red-500`}
-                  title="Remove"
-                >
-                  <span className="material-symbols-outlined text-[14px]">delete</span>
-                </button>
+                <IconButton icon="delete" label={`Remove ${itemLabel} ${i + 1}`} variant="outline" className="hover:!text-danger" onClick={() => remove(i)} />
               )}
             </div>
           </div>
           {renderItem(item, (patch) => update(i, patch))}
         </div>
       ))}
-      <button
-        type="button"
-        onClick={add}
-        className="w-full flex items-center justify-center gap-2 py-2.5 border border-dashed border-line/50 text-accent/70 tabular-nums text-[10px] uppercase hover:border-primary hover:text-primary transition-colors tracking-wider font-medium"
-      >
-        <span className="material-symbols-outlined text-[14px]">add</span>
+      <Button variant="outline" icon="add" block onClick={add} className="border-dashed">
         Add {itemLabel}
-      </button>
+      </Button>
     </div>
   );
 }

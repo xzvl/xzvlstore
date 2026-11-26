@@ -5,13 +5,9 @@ import type { PosContent, PosBrandFilter, PosCategoryNavItem } from "@/lib/site-
 import { DEFAULT_CATEGORY_ICON } from "@/lib/site-content";
 import type { Taxonomy } from "@/lib/supabase";
 import { useSectionEditor } from "@/components/admin/useSectionEditor";
-import { CARD, CARD_TITLE, INPUT, LABEL } from "@/components/admin/formKit";
+import { Card, CardHeader, FormGrid, Input, Select, SkeletonRows } from "@/components/admin/ui";
 import ListEditor from "@/components/admin/ListEditor";
 import SaveBar from "@/components/admin/SaveBar";
-import { SkeletonRows } from "@/components/Skeleton";
-
-const SELECT =
-  "w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors focus:ring-2 focus:ring-primary/20";
 
 const TYPE_LABEL: Record<Taxonomy["type"], string> = { brand: "Brand", category: "Category", tag: "Tag" };
 
@@ -42,14 +38,12 @@ export default function PosTab({
   const unusedFor = (usedIds: string[]) => taxonomy.filter((t) => !usedIds.includes(t.id));
 
   if (loading) {
-    return (
-      <SkeletonRows />
-    );
+    return <SkeletonRows />;
   }
 
-  const TaxonomySelect = ({ value: id, onChange }: { value: string; onChange: (id: string) => void }) => (
-    <select value={id} onChange={(e) => onChange(e.target.value)} className={SELECT}>
-      {!entryName(id) && <option value={id}>— Unknown entry —</option>}
+  const taxonomySelect = (id: string, onChange: (id: string) => void) => (
+    <Select label="Brand, category or tag" value={id} onChange={(e) => onChange(e.target.value)}>
+      {!entryName(id) && <option value={id}>Unknown entry</option>}
       {(["brand", "category", "tag"] as const).map((type) => {
         const entries = taxonomy.filter((t) => t.type === type);
         if (entries.length === 0) return null;
@@ -61,53 +55,40 @@ export default function PosTab({
           </optgroup>
         );
       })}
-    </select>
+    </Select>
+  );
+
+  const noTaxonomy = (
+    <p className="ui-helper italic">Nothing in Taxonomy yet. Add some brands, categories or tags first.</p>
   );
 
   return (
     <div className="space-y-6">
-      <div className={CARD}>
-        <p className={CARD_TITLE}>Brand Quick Filters</p>
-        <p className="tabular-nums text-[11px] text-accent/60">
-          Filter chips shown at the top of the Point of Sale product grid, in this order, alongside &quot;All&quot;.
-          Pick any brand, category or tag — e.g. &quot;Takara Tomy&quot;, &quot;Hasbro&quot;, &quot;Pop!&quot;.
-          Leave empty to show every brand automatically.
-        </p>
+      <Card>
+        <CardHeader
+          title="Brand quick filters"
+          description={'Filter chips shown at the top of the Point of Sale product grid, in this order, alongside "All". Pick any brand, category or tag, e.g. "Takara Tomy", "Hasbro", "Pop!". Leave empty to show every brand automatically.'}
+        />
         {taxonomy.length === 0 ? (
-          <p className="tabular-nums text-[11px] text-accent/50 italic">
-            Nothing in Taxonomy yet — add some brands, categories or tags first.
-          </p>
+          noTaxonomy
         ) : (
           <ListEditor<PosBrandFilter>
             items={value.brandFilters}
             onChange={(brandFilters) => setValue((v) => ({ ...v, brandFilters }))}
             itemLabel="Filter"
             newItem={() => ({ taxonomyId: unusedFor(value.brandFilters.map((f) => f.taxonomyId))[0]?.id ?? taxonomy[0].id })}
-            renderItem={(item, update) => (
-              <div>
-                <label className={LABEL}>Brand / Category / Tag</label>
-                <TaxonomySelect value={item.taxonomyId} onChange={(taxonomyId) => update({ taxonomyId })} />
-              </div>
-            )}
+            renderItem={(item, update) => taxonomySelect(item.taxonomyId, (taxonomyId) => update({ taxonomyId }))}
           />
         )}
-      </div>
+      </Card>
 
-      <div className={CARD}>
-        <p className={CARD_TITLE}>Category Side Navigation</p>
-        <p className="tabular-nums text-[11px] text-accent/60">
-          Entries shown as icons in the Point of Sale side navigation, in this order, alongside &quot;All&quot;.
-          Pick any brand, category or tag — e.g. &quot;BX&quot;, &quot;UX&quot;, &quot;CX&quot;, &quot;Attack&quot;, &quot;Balance&quot;, &quot;Defence&quot;, &quot;Stamina&quot;.
-          Icon names come from{" "}
-          <a href="https://fonts.google.com/icons" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-            Google&apos;s Material Symbols
-          </a>{" "}
-          (e.g. <code>bolt</code>, <code>shield</code>, <code>timer</code>, <code>balance</code>). Leave empty to show every category automatically.
-        </p>
+      <Card>
+        <CardHeader
+          title="Category side navigation"
+          description={'Entries shown as icons in the Point of Sale side navigation, in this order, alongside "All". Pick any brand, category or tag, e.g. "BX", "UX", "Attack", "Balance". Leave empty to show every category automatically.'}
+        />
         {taxonomy.length === 0 ? (
-          <p className="tabular-nums text-[11px] text-accent/50 italic">
-            Nothing in Taxonomy yet — add some brands, categories or tags first.
-          </p>
+          noTaxonomy
         ) : (
           <ListEditor<PosCategoryNavItem>
             items={value.categoryNav}
@@ -118,30 +99,38 @@ export default function PosTab({
               icon: DEFAULT_CATEGORY_ICON,
             })}
             renderItem={(item, update) => (
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-                <div>
-                  <label className={LABEL}>Brand / Category / Tag</label>
-                  <TaxonomySelect value={item.taxonomyId} onChange={(taxonomyId) => update({ taxonomyId })} />
-                </div>
-                <div>
-                  <label className={LABEL}>Icon name</label>
-                  <input
+              <FormGrid>
+                {taxonomySelect(item.taxonomyId, (taxonomyId) => update({ taxonomyId }))}
+                <div className="flex items-start gap-3">
+                  <Input
+                    label="Icon name"
+                    wrapperClassName="flex-1"
                     value={item.icon}
                     onChange={(e) => update({ icon: e.target.value.trim().toLowerCase() })}
                     placeholder={DEFAULT_CATEGORY_ICON}
-                    className={INPUT}
+                    helper="A Material Symbols name, e.g. bolt, shield, timer."
                   />
+                  <div
+                    className="mt-[26px] flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md border border-line/40 bg-deep sm:h-9 sm:w-9"
+                    title="Icon preview"
+                  >
+                    <span className="material-symbols-outlined text-[20px] text-primary" aria-hidden>{item.icon || DEFAULT_CATEGORY_ICON}</span>
+                  </div>
                 </div>
-                <div className="w-11 h-11 flex items-center justify-center border border-line/40 bg-deep flex-shrink-0 rounded-md">
-                  <span className="material-symbols-outlined text-[20px] text-primary">{item.icon || DEFAULT_CATEGORY_ICON}</span>
-                </div>
-              </div>
+              </FormGrid>
             )}
           />
         )}
-      </div>
+        <p className="ui-helper mt-4">
+          Browse icon names on{" "}
+          <a href="https://fonts.google.com/icons" target="_blank" rel="noopener noreferrer" className="ui-focus text-primary underline">
+            Google Material Symbols
+          </a>
+          .
+        </p>
+      </Card>
 
-      <SaveBar saving={saving} message={message} error={error} onSave={save} label="Save Point of Sale" />
+      <SaveBar saving={saving} message={message} error={error} onSave={save} label="Save point of sale" />
     </div>
   );
 }

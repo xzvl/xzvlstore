@@ -1,4 +1,6 @@
+import { taxableValues } from "@/lib/taxable-only";
 import Link from "next/link";
+import { activeSalePrice } from "@/lib/sale";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { getSiteContent } from "@/lib/get-site-content";
@@ -15,7 +17,7 @@ import { getStoreBundles } from "@/lib/bundles";
 // ─── Data helpers ─────────────────────────────────────────────────────────────
 
 const FIELDS =
-  "id, slug, name, price, sale_price, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
+  "id, slug, name, price, sale_price, sale_start, sale_end, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
 
 function mapProduct(p: Record<string, unknown>): StoreProduct {
   return {
@@ -23,7 +25,7 @@ function mapProduct(p: Record<string, unknown>): StoreProduct {
     slug: (p.slug as string | null) || (p.name as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
     name: p.name as string,
     price: p.price as number,
-    sale_price: (p.sale_price as number | null) ?? null,
+    sale_price: activeSalePrice(p),
     pre_order: (p.pre_order as boolean) ?? false,
     sneak_peek: (p.sneak_peek as boolean) ?? false,
     bundle_only: (p.bundle_only as boolean) ?? false,
@@ -54,6 +56,7 @@ async function getProductsByBrand(slug: string, limit: number): Promise<StorePro
     .select(FIELDS)
     .eq("brand_id", brand.id)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .or("stock.gt.0,sneak_peek.eq.true")
     .order("sort_order", { ascending: true })
     .limit(limit);
@@ -66,6 +69,7 @@ async function getNewReleases(limit: number): Promise<StoreProduct[]> {
     .from("products")
     .select(FIELDS)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .eq("new_arrival", true)
     .or(`new_arrival_until.is.null,new_arrival_until.gt.${nowIso}`)
     .or("stock.gt.0,pre_order.eq.true,sneak_peek.eq.true")
@@ -80,6 +84,7 @@ async function getPreOrders(): Promise<StoreProduct[]> {
     .select(FIELDS)
     .eq("pre_order", true)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .order("sort_order", { ascending: true });
   return (data ?? []).map(mapProduct);
 }
@@ -90,6 +95,7 @@ async function getSneakPeeks(): Promise<StoreProduct[]> {
     .select(FIELDS)
     .eq("sneak_peek", true)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .order("sort_order", { ascending: true });
   return (data ?? []).map(mapProduct);
 }

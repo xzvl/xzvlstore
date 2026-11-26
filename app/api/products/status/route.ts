@@ -1,3 +1,4 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { getPurchasedQtyMap } from "@/lib/purchase-limit";
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from("products")
     .select("id, status, sneak_peek, bundle_only, stock, max_purchase_enabled, max_purchase_limit")
-    .in("id", ids);
+    .in("id", ids)
+    .in("taxable", await taxableValues());
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

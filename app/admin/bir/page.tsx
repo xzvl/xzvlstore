@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Order, DbProduct } from "@/lib/supabase";
-import { SkeletonRows } from "@/components/Skeleton";
+import { EmptyState, Input, PageHeader, Select, SkeletonRows, StatCard } from "@/components/admin/ui";
 
 type LedgerEntry = {
   id: string;
@@ -117,7 +117,6 @@ function parseYmd(s: string): Date | null {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }
 
-const DATE_INPUT = "bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
 
 // ─── Journal helpers ───────────────────────────────────────────────────────────
 
@@ -189,23 +188,23 @@ function buildJournalRows(pageTxns: Txn[]): JournalRow[] {
 
 function JournalTable({ pages, pagePrefix }: { pages: Txn[][]; pagePrefix: string }) {
   if (pages.length === 0) {
-    return <div className="text-center py-16 tabular-nums text-[13px] text-accent/50">No entries for this period.</div>;
+    return <EmptyState icon="menu_book" title="No entries for this period" description="Try widening the date range or selecting another year." />;
   }
   return (
     <div className="space-y-8">
       {pages.map((pageTxns, idx) => (
         <div key={idx} className="bg-panel border border-line/30 rounded-lg">
-          <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[11px] text-primary font-medium">
+          <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[13px] text-primary font-semibold">
             {pagePrefix} — Page {idx + 1}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-[12px]">
+            <table className="w-full min-w-[560px] text-[13px]">
               <thead>
                 <tr className="border-b border-line/20">
                   {["#", "Date", "Account Titles", "PR", "Debit", "Credit", "#"].map((h, i) => (
                     <th
                       key={i}
-                      className="tabular-nums text-[10px] text-accent/60 uppercase px-3 py-2 text-left first:text-center last:text-center tracking-wider font-medium"
+                      className="tabular-nums text-[12px] text-accent/70 px-3 py-2 text-left first:text-center last:text-center font-medium whitespace-nowrap"
                     >
                       {h}
                     </th>
@@ -238,12 +237,12 @@ type LedgerLine = { date: string; particulars: string; pr: string; amount: numbe
 function LedgerColumn({ title, lines }: { title: string; lines: LedgerLine[] }) {
   return (
     <div className="flex-1 min-w-0">
-      <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-2 tracking-wider font-medium">{title}</p>
-      <table className="w-full text-[12px]">
+      <p className="ui-label mb-2">{title}</p>
+      <div className="overflow-x-auto"><table className="w-full min-w-[380px] text-[13px]">
         <thead>
           <tr className="border-b border-line/20">
             {["Date", "Particulars", "PR", title].map((h) => (
-              <th key={h} className="tabular-nums text-[10px] text-accent/60 uppercase px-2 py-2 text-left tracking-wider font-medium">
+              <th key={h} className="tabular-nums text-[12px] text-accent/70 px-2 py-2 text-left font-medium">
                 {h}
               </th>
             ))}
@@ -252,7 +251,7 @@ function LedgerColumn({ title, lines }: { title: string; lines: LedgerLine[] }) 
         <tbody>
           {lines.length === 0 ? (
             <tr>
-              <td colSpan={4} className="px-2 py-4 tabular-nums text-[11px] text-accent/50 text-center">
+              <td colSpan={4} className="px-2 py-4 tabular-nums text-[12px] text-accent/60 text-center">
                 No entries
               </td>
             </tr>
@@ -260,14 +259,14 @@ function LedgerColumn({ title, lines }: { title: string; lines: LedgerLine[] }) 
             lines.map((l, i) => (
               <tr key={i} className="border-b border-line/10">
                 <td className="px-2 py-1.5 tabular-nums text-fg">{l.date}</td>
-                <td className="px-2 py-1.5 tabular-nums text-fg truncate max-w-[220px]">{l.particulars}</td>
+                <td className="px-2 py-1.5 tabular-nums text-fg max-w-[220px] truncate">{l.particulars}</td>
                 <td className="px-2 py-1.5 tabular-nums text-accent/70">{l.pr}</td>
                 <td className="px-2 py-1.5 tabular-nums text-primary text-right">{l.amount.toLocaleString("en-US")}</td>
               </tr>
             ))
           )}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -288,7 +287,7 @@ function CashJournalTable({
   columns: CashColumn[];
 }) {
   if (pages.length === 0) {
-    return <div className="text-center py-16 tabular-nums text-[13px] text-accent/50">No entries for this period.</div>;
+    return <EmptyState icon="menu_book" title="No entries for this period" description="Try widening the date range or selecting another year." />;
   }
   return (
     <div className="space-y-8">
@@ -296,17 +295,17 @@ function CashJournalTable({
         const totals = columns.map((c) => pageTxns.reduce((sum, t) => sum + c.value(t), 0));
         return (
           <div key={pageIdx} className="bg-panel border border-line/30 rounded-lg">
-            <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[11px] text-primary font-medium">
+            <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[13px] text-primary font-semibold">
               {title} — Page {pageIdx + 1}
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-[12px]">
+              <table className="w-full min-w-[560px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line/20">
                     {["#", "Date", "Description", "PR", ...columns.map((c) => c.label), "#"].map((h, i) => (
                       <th
                         key={i}
-                        className="tabular-nums text-[10px] text-accent/60 uppercase px-3 py-2 text-left first:text-center last:text-center tracking-wider font-medium"
+                        className="tabular-nums text-[12px] text-accent/70 px-3 py-2 text-left first:text-center last:text-center font-medium whitespace-nowrap"
                       >
                         {h}
                       </th>
@@ -337,7 +336,7 @@ function CashJournalTable({
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-line/30">
-                    <td colSpan={4} className="px-3 py-2 tabular-nums text-[11px] text-accent/70 text-right font-medium">
+                    <td colSpan={4} className="px-3 py-2 tabular-nums text-[12px] text-accent/70 text-right font-medium">
                       Total
                     </td>
                     {totals.map((tot, i) => (
@@ -425,7 +424,7 @@ function AdminBirPageInner() {
     const birOrders = orders.filter((o) => !!o.official_receipt?.trim());
 
     const orderTxns: Txn[] = birOrders.map((o) => {
-      const taxableItems = o.items.filter((it) => it.product_id && taxableIds.has(it.product_id));
+      const taxableItems = o.items.filter((it) => it.taxable ?? (!!it.product_id && taxableIds.has(it.product_id)));
       const salesTotal = taxableItems.reduce((s, it) => s + it.subtotal, 0);
       const shippingFee = o.shipping_fee || 0;
 
@@ -579,78 +578,79 @@ function AdminBirPageInner() {
   }, [allTxns, gjPageOf]);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="font-semibold text-fg text-[22px] tracking-tight">BIR - Books of Account</h1>
-        <select
-          value={year}
-          onChange={(e) => setParams({ year: e.target.value === String(currentYear) ? null : e.target.value, dateFrom: null, dateTo: null })}
-          className={DATE_INPUT}
-        >
-          {years.map((y) => (
-            <option key={y} value={y}>{y}</option>
-          ))}
-        </select>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="BIR – Books of account"
+        description="Journals and ledgers built from completed receipted orders and BIR ledger entries."
+        actions={
+          <Select
+            label="Year"
+            value={year}
+            onChange={(e) => setParams({ year: e.target.value === String(currentYear) ? null : e.target.value, dateFrom: null, dateTo: null })}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </Select>
+        }
+      />
 
       {/* Quarterly BIR income-tax return summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         {birReturns.map((r) => (
-          <div key={r.title} className="bg-panel border border-line/30 p-4 space-y-1.5 rounded-lg">
-            <p className="tabular-nums text-[11px] text-fg font-bold font-medium">{r.title}</p>
-            <p className="tabular-nums text-[10px] text-accent/60">{r.cover}</p>
-            <p className="tabular-nums text-[10px] text-red-400">{r.deadline}</p>
-            <p className="font-semibold text-[22px] text-primary pt-1">₱{r.creditSales.toLocaleString()}</p>
-          </div>
+          <StatCard
+            key={r.title}
+            label={r.title}
+            value={<span className="text-primary">₱{r.creditSales.toLocaleString()}</span>}
+            hint={<>{r.cover}<br /><span className="text-danger">{r.deadline}</span></>}
+          />
         ))}
-        <div className="bg-panel border border-line/30 p-4 space-y-1.5 rounded-lg">
-          <p className="tabular-nums text-[11px] text-fg font-bold font-medium">Annual Income Tax Due</p>
-          <p className="tabular-nums text-[10px] text-accent/60">(Gross Sales − ₱250,000) × 8%</p>
-          <p className="tabular-nums text-[10px] text-red-400">
-            (₱{annualCreditSales.toLocaleString()} − ₱250,000) × 8%
-          </p>
-          <p className="font-semibold text-[22px] text-primary pt-1">
-            ₱{annualTaxDue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-          </p>
-        </div>
+        <StatCard
+          label="Annual income tax due"
+          value={<span className="text-primary">₱{annualTaxDue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>}
+          hint={<>(Gross sales − ₱250,000) × 8%<br /><span className="text-danger">(₱{annualCreditSales.toLocaleString()} − ₱250,000) × 8%</span></>}
+        />
       </div>
 
       {/* Tabs + start/end date */}
       <div className="flex flex-col md:flex-row md:items-end gap-3 md:gap-4">
-        <div className="flex-1 min-w-0 flex items-center gap-1 border-b border-line/30 pb-0 overflow-x-auto overflow-y-hidden scrollbar-x-5">
+        <div role="tablist" aria-label="Books of account" className="flex-1 min-w-0 flex items-center gap-1 border-b border-line/30 pb-0 overflow-x-auto overflow-y-hidden scrollbar-x-5">
           {BIR_TABS.map((t) => (
             <button
               key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.value}
               onClick={() => setParam("tab", t.value, "gj")}
-              className={`px-4 py-2 tabular-nums text-[11px] transition-colors border-b-2 -mb-px whitespace-nowrap font-medium rounded-none ${
+              className={`ui-focus px-4 h-11 sm:h-10 text-[14px] transition-colors border-b-2 -mb-px whitespace-nowrap font-medium rounded-none ${
                 tab === t.value
                   ? "text-primary border-primary"
-                  : "text-accent/60 border-transparent hover:text-fg"
+                  : "text-accent/70 border-transparent hover:text-fg"
               }`}
             >
               {t.label}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 md:pb-1">
-          <input
+        <div className="flex items-end gap-2">
+          <Input
             type="date"
-            aria-label="Start date"
+            label="Start date"
+            wrapperClassName="flex-1 md:flex-none"
             value={ymd(dateRange.from)}
             min={ymd(coverage.from)}
             max={ymd(dateRange.to)}
             onChange={(e) => setParam("dateFrom", e.target.value, ymd(coverage.from))}
-            className={`${DATE_INPUT} min-w-0 flex-1 md:flex-none`}
           />
-          <span className="tabular-nums text-[10px] text-accent/50">to</span>
-          <input
+          <span className="ui-helper pb-3 sm:pb-2.5">to</span>
+          <Input
             type="date"
-            aria-label="End date"
+            label="End date"
+            wrapperClassName="flex-1 md:flex-none"
             value={ymd(dateRange.to)}
             min={ymd(dateRange.from)}
             max={ymd(coverage.to)}
             onChange={(e) => setParam("dateTo", e.target.value, ymd(coverage.to))}
-            className={`${DATE_INPUT} min-w-0 flex-1 md:flex-none`}
           />
         </div>
       </div>
@@ -705,7 +705,7 @@ function AdminBirPageInner() {
         <div className="space-y-6">
           {ledgerByAccount.map(({ account, debit, credit }, idx) => (
             <div key={account.no} className="bg-panel border border-line/30 rounded-lg">
-              <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[11px] text-primary font-medium">
+              <div className="px-4 py-2.5 border-b border-line/30 tabular-nums text-[13px] text-primary font-semibold">
                 Page: {idx + 1} | Accounts Title: {account.title} | Accounts Number: {account.no}
               </div>
               <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-line/20 p-4 gap-4 md:gap-0">

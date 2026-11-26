@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import type { Order } from "@/lib/supabase";
 import { fullAddress } from "./page";
 
-const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
+import { Alert, Button, Checkbox, Modal, cx } from "@/components/admin/ui";
 
 export type ExportFormat = "xlsx" | "csv";
 export type ExportMode = "orders" | "products";
@@ -157,7 +157,6 @@ export function ExportOrdersModal({
   const [orderFields, setOrderFields] = useState<string[]>(ORDER_FIELDS.map((f) => f.key));
   const [productFields, setProductFields] = useState<string[]>(PRODUCT_FIELDS.map((f) => f.key));
 
-  if (!open) return null;
 
   const selected = mode === "orders" ? orderFields : productFields;
   const setSelected = mode === "orders" ? setOrderFields : setProductFields;
@@ -172,131 +171,78 @@ export function ExportOrdersModal({
     onClose();
   };
 
+  const choice = (active: boolean) =>
+    cx(
+      "ui-focus rounded-md border px-4 text-left transition-colors",
+      active ? "border-primary bg-primary/10 text-primary" : "border-line/60 text-fg hover:bg-fg/[0.05]"
+    );
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 backdrop-blur-sm"
-      onClick={onClose}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Export orders"
+      size="md"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button icon="download" onClick={handleExport} disabled={selected.length === 0 || orders.length === 0}>Export</Button>
+        </>
+      }
     >
-      <div
-        className="w-full max-w-md bg-canvas border border-line/60 shadow-2xl rounded-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-line/30">
-          <div>
-            <p className="tabular-nums text-[13px] font-semibold text-fg">Orders // Export</p>
-            <h2 className="font-semibold text-[18px] text-fg font-medium">Export Orders</h2>
-          </div>
-          <button onClick={onClose} className="text-accent/50 hover:text-primary transition-colors">
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
+      <div className="space-y-5">
+        <p className="text-[14px] text-accent/80">
+          Exports the <span className="font-medium text-fg">{orders.length}</span> order{orders.length === 1 ? "" : "s"} matching your current filters.
+        </p>
+        {productFilter !== "all" && (
+          <Alert tone="info">Only “{productFilter}” line items will be included.</Alert>
+        )}
 
-        {/* Modal body */}
-        <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
-          <p className="tabular-nums text-[11px] text-accent/60">
-            Exports the <span className="text-fg">{orders.length}</span> order{orders.length === 1 ? "" : "s"} matching your current filters.
-          </p>
-          {productFilter !== "all" && (
-            <p className="tabular-nums text-[11px] text-primary/80 flex items-start gap-1.5">
-              <span className="material-symbols-outlined text-[13px] flex-shrink-0">filter_alt</span>
-              Only “{productFilter}” line items will be included.
-            </p>
+        <fieldset>
+          <legend className="ui-label mb-1.5">File format</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(["xlsx", "csv"] as ExportFormat[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={format === f}
+                onClick={() => setFormat(f)}
+                className={cx(choice(format === f), "h-11 text-center text-[14px] font-medium sm:h-9")}
+              >
+                {f === "xlsx" ? "Excel (.xlsx)" : "CSV (.csv)"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="ui-label mb-1.5">Export as</legend>
+          <div className="space-y-2">
+            {([
+              ["orders", "Order list", "One row per order — customer, shipping & order details."],
+              ["products", "Product summary", "Totals combined across all orders, one row per product."],
+            ] as [ExportMode, string, string][]).map(([m, title, desc]) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={cx(choice(mode === m), "w-full py-3")}>
+                <span className="block text-[14px] font-medium">{title}</span>
+                <span className="mt-0.5 block text-[12px] text-accent/70">{desc}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="ui-label mb-1.5">Columns to include</legend>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            {fieldsForMode(mode).map((f) => (
+              <Checkbox key={f.key} label={f.label} checked={selected.includes(f.key)} onChange={() => toggleField(f.key)} />
+            ))}
+          </div>
+          {selected.length === 0 && (
+            <p role="alert" className="mt-2 text-[12px] text-danger">Select at least one column.</p>
           )}
-
-          {/* Format */}
-          <div>
-            <label className={LABEL}>File Format</label>
-            <div className="grid grid-cols-2 gap-2">
-              {(["xlsx", "csv"] as ExportFormat[]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFormat(f)}
-                  className={`px-4 py-2.5 tabular-nums text-[11px] border transition-colors font-medium ${
-                    format === f
-                      ? "border-primary text-primary bg-primary/10"
-                      : "border-line text-accent/70 hover:text-fg"
-                  }`}
-                >
-                  {f === "xlsx" ? "Excel (.xlsx)" : "CSV (.csv)"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Mode */}
-          <div>
-            <label className={LABEL}>Export As</label>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setMode("orders")}
-                className={`w-full text-left px-4 py-3 border transition-colors ${
-                  mode === "orders" ? "border-primary bg-primary/10" : "border-line hover:bg-panel"
-                }`}
-              >
-                <p className={`tabular-nums text-[12px] font-medium ${mode === "orders" ? "text-primary" : "text-fg"}`}>
-                  Order List
-                </p>
-                <p className="tabular-nums text-[10px] text-accent/60 mt-0.5">
-                  One row per order — customer, shipping &amp; order details.
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("products")}
-                className={`w-full text-left px-4 py-3 border transition-colors ${
-                  mode === "products" ? "border-primary bg-primary/10" : "border-line hover:bg-panel"
-                }`}
-              >
-                <p className={`tabular-nums text-[12px] font-medium ${mode === "products" ? "text-primary" : "text-fg"}`}>
-                  Product Summary
-                </p>
-                <p className="tabular-nums text-[10px] text-accent/60 mt-0.5">
-                  Totals combined across all orders, one row per product.
-                </p>
-              </button>
-            </div>
-          </div>
-
-          {/* Fields */}
-          <div>
-            <label className={LABEL}>Columns to Include</label>
-            <div className="grid grid-cols-2 gap-2">
-              {fieldsForMode(mode).map((f) => (
-                <label key={f.key} className="flex items-center gap-2 tabular-nums text-[11px] text-fg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(f.key)}
-                    onChange={() => toggleField(f.key)}
-                    className="accent-primary w-3.5 h-3.5"
-                  />
-                  {f.label}
-                </label>
-              ))}
-            </div>
-            {selected.length === 0 && (
-              <p className="tabular-nums text-[10px] text-red-400 mt-2">Select at least one column.</p>
-            )}
-          </div>
-        </div>
-
-        {/* Modal footer */}
-        <div className="px-6 py-4 border-t border-line/30 flex items-center justify-end gap-3">
-          <button onClick={onClose} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors px-4 py-2">
-            Cancel
-          </button>
-          <button
-            onClick={handleExport}
-            disabled={selected.length === 0 || orders.length === 0}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[14px]">download</span>
-            Export
-          </button>
-        </div>
+        </fieldset>
       </div>
-    </div>
+    </Modal>
   );
 }
+

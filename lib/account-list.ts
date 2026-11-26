@@ -1,4 +1,6 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { NextRequest, NextResponse } from "next/server";
+import { activeSalePrice } from "@/lib/sale";
 import { supabase } from "@/lib/supabase";
 
 // Shared GET/POST/DELETE handlers for the customer's product lists
@@ -20,7 +22,7 @@ export type ListedProduct = {
   added_at: string;
 };
 
-const PRODUCT_FIELDS = "id, slug, name, price, sale_price, stock, image, main_image, pre_order, sneak_peek, status";
+const PRODUCT_FIELDS = "id, slug, name, price, sale_price, sale_start, sale_end, stock, image, main_image, pre_order, sneak_peek, status";
 
 async function getUser(req: NextRequest) {
   const token = req.headers.get("authorization")?.replace("Bearer ", "");
@@ -69,7 +71,8 @@ export function makeListHandlers(table: "favorites" | "waitlist", opts: { public
       const { data: products } = await supabase
         .from("products")
         .select(PRODUCT_FIELDS)
-        .in("id", rows.map((r) => r.product_id));
+        .in("id", rows.map((r) => r.product_id))
+        .in("taxable", await taxableValues());
       const byId = new Map((products ?? []).map((p) => [p.id as string, p]));
 
       const result: ListedProduct[] = rows.flatMap((r) => {
@@ -80,7 +83,7 @@ export function makeListHandlers(table: "favorites" | "waitlist", opts: { public
           slug: p.slug || nameToSlug(p.name),
           name: p.name,
           price: Number(p.price),
-          sale_price: p.sale_price != null ? Number(p.sale_price) : null,
+          sale_price: activeSalePrice(p),
           stock: p.stock ?? 0,
           image: p.main_image ?? p.image ?? null,
           pre_order: !!p.pre_order,

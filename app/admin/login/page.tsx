@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useSiteContent } from "@/components/SiteContentProvider";
+import { Alert, Button, Input } from "@/components/admin/ui";
 
 export default function AdminLoginPage() {
   const { branding, colors } = useSiteContent();
@@ -43,7 +44,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-deep flex items-center justify-center px-4">
+    <main className="min-h-dvh bg-deep flex items-center justify-center px-4">
       <div className="w-full max-w-sm bg-panel border border-line/40 rounded-xl p-6 sm:p-8 shadow-2xl shadow-black/40">
         <div className="flex items-center gap-2.5 mb-6">
           {favicon ? (
@@ -57,44 +58,32 @@ export default function AdminLoginPage() {
           )}
           <div className="leading-tight">
             <p className="text-[13px] font-semibold text-fg">xzvl.store</p>
-            <p className="text-[11px] text-accent/60">Back office</p>
+            <p className="ui-helper">Back office</p>
           </div>
         </div>
-        <h1 className="font-semibold text-fg text-[20px] tracking-tight">Sign in</h1>
-        <p className="text-[13px] text-accent/60 mt-1 mb-6">Enter the admin password to continue.</p>
+        <h1 className="ui-page-title">Sign in</h1>
+        <p className="ui-helper mt-1 mb-6 text-[14px]">Enter the admin password to continue.</p>
 
         {!mounted ? (
           <div className="h-[188px]" aria-hidden />
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block tabular-nums text-[11px] text-accent/70 mb-2 font-medium">
-                Password
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoFocus
-                className="w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-3.5 py-2.5 focus:outline-none focus:border-primary transition-colors focus:ring-2 focus:ring-primary/20"
-                placeholder="••••••••"
-              />
-            </div>
+            <Input
+              label="Password"
+              required
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoFocus
+              autoComplete="current-password"
+              placeholder="••••••••"
+            />
 
-            {error && (
-              <p className="flex items-center gap-1.5 tabular-nums text-[12px] text-red-400">
-                <span className="material-symbols-outlined text-[14px]">error</span>
-                {error}
-              </p>
-            )}
+            {error && <Alert tone="danger">{error}</Alert>}
 
-            <button
-              type="submit"
-              disabled={loading || !password}
-              className="w-full px-6 py-2.5 bg-primary text-white text-[13px] hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm"
-            >
+            <Button type="submit" block loading={loading} disabled={!password}>
               {loading ? "Signing in…" : "Sign in"}
-            </button>
+            </Button>
           </form>
         )}
       </div>

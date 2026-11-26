@@ -1,3 +1,4 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { NextRequest, NextResponse, after } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { isAvailable, notifyWaitlist } from "@/lib/waitlist-notify";
@@ -10,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { data, error } = await supabase.from("products").select("*").eq("id", id).single();
+  const { data, error } = await supabase.from("products").select("*").eq("id", id).in("taxable", await taxableValues()).single();
   if (error) return NextResponse.json({ error: error.message }, { status: 404 });
   return NextResponse.json(data);
 }
@@ -29,6 +30,8 @@ export async function PATCH(
   if (body.sku !== undefined) updates.sku = body.sku || null;
   if (body.price !== undefined) updates.price = Number(body.price);
   if (body.sale_price !== undefined) updates.sale_price = body.sale_price ? Number(body.sale_price) : null;
+  if (body.sale_start !== undefined) updates.sale_start = body.sale_start || null;
+  if (body.sale_end !== undefined) updates.sale_end = body.sale_end || null;
   if (body.cost !== undefined) updates.cost = Number(body.cost);
   if (body.stock !== undefined) updates.stock = Number(body.stock);
   if (body.brands !== undefined) updates.brands = body.brands || null;

@@ -6,12 +6,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ProvinceCityNameFields } from "@/components/AreaFields";
 import type { Order } from "@/lib/supabase";
-import { SkeletonRows } from "@/components/Skeleton";
+import {
+  Alert, Button, Card, CardHeader, ErrorState, FormGrid, IconButton, Input, PageHeader, SkeletonRows,
+  StatusBadge, StickyActionBar, Switch, inputClass, useToast,
+} from "@/components/admin/ui";
+import type { Tone } from "@/components/admin/ui";
 
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor"), { ssr: false });
-
-const INPUT = "w-full bg-deep border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20";
-const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
 
 type FormState = {
   first_name: string;
@@ -68,62 +69,55 @@ function AddressBlock({
 }) {
   const f = (field: string) => `${prefix}_${field}` as keyof FormState;
   return (
-    <div className="bg-panel border border-line/30 p-5 space-y-3 rounded-lg">
-      <div className="flex items-center justify-between">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">{title}</p>
-        {extra}
+    <Card>
+      <CardHeader title={title} actions={extra} />
+      <div className="space-y-4">
+        <Input label="Address line 1" value={String(form[f("address_1")])} onChange={e => set$(f("address_1"), e.target.value)} placeholder="Street address" autoComplete={`${prefix} address-line1`} />
+        <Input label="Address line 2" value={String(form[f("address_2")])} onChange={e => set$(f("address_2"), e.target.value)} placeholder="Apt, unit, floor (optional)" autoComplete={`${prefix} address-line2`} />
+        <FormGrid>
+          <ProvinceCityNameFields
+            prefix={prefix}
+            state={String(form[f("state")])}
+            city={String(form[f("city")])}
+            onChange={({ state, city }) => { set$(f("state"), state); set$(f("city"), city); }}
+            inputClass={() => inputClass}
+            labelClass="ui-label mb-1.5 block"
+          />
+        </FormGrid>
+        <FormGrid>
+          <Input label="Postcode" value={String(form[f("postcode")])} onChange={e => set$(f("postcode"), e.target.value)} placeholder="0000" inputMode="numeric" />
+          <Input label="Region" value={String(form[f("region")])} onChange={e => set$(f("region"), e.target.value)} placeholder="Philippines" />
+        </FormGrid>
+        <Input label="Phone" type="tel" value={String(form[f("phone")])} onChange={e => set$(f("phone"), e.target.value)} placeholder="+63 9XX XXX XXXX" />
       </div>
-      <div>
-        <label className={LABEL}>Address Line 1</label>
-        <input value={String(form[f("address_1")])} onChange={e => set$(f("address_1"), e.target.value)} placeholder="Street address" className={INPUT} />
-      </div>
-      <div>
-        <label className={LABEL}>Address Line 2</label>
-        <input value={String(form[f("address_2")])} onChange={e => set$(f("address_2"), e.target.value)} placeholder="Apt, unit, floor (optional)" className={INPUT} />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <ProvinceCityNameFields
-          prefix={prefix}
-          state={String(form[f("state")])}
-          city={String(form[f("city")])}
-          onChange={({ state, city }) => { set$(f("state"), state); set$(f("city"), city); }}
-          inputClass={() => INPUT}
-          labelClass={LABEL}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={LABEL}>Postcode</label>
-          <input value={String(form[f("postcode")])} onChange={e => set$(f("postcode"), e.target.value)} placeholder="0000" className={INPUT} />
-        </div>
-        <div>
-          <label className={LABEL}>Region</label>
-          <input value={String(form[f("region")])} onChange={e => set$(f("region"), e.target.value)} placeholder="Philippines" className={INPUT} />
-        </div>
-      </div>
-      <div>
-        <label className={LABEL}>Phone</label>
-        <input value={String(form[f("phone")])} onChange={e => set$(f("phone"), e.target.value)} placeholder="+63 9XX XXX XXXX" className={INPUT} />
-      </div>
-    </div>
+    </Card>
   );
 }
 
 export default function CustomerForm({ customerId }: { customerId?: string }) {
   const router = useRouter();
+  const toast = useToast();
   const isNew = !customerId;
   const [form, setForm] = useState<FormState>(EMPTY);
+  const [initialJson, setInitialJson] = useState(() => JSON.stringify(EMPTY));
   const [loading, setLoading] = useState(!isNew);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
+  const dirty = !saved && JSON.stringify(form) !== initialJson;
+
+  const loadCustomer = () => {
     if (!customerId) return;
+    setLoading(true);
+    setLoadError(false);
     fetch(`/api/admin/customers/${customerId}`)
       .then(r => r.json())
       .then(data => {
-        setForm({
+        const next: FormState = {
           first_name: data.first_name ?? "",
           last_name: data.last_name ?? "",
           email: data.email ?? "",
@@ -150,10 +144,15 @@ export default function CustomerForm({ customerId }: { customerId?: string }) {
           block_reason: data.block_reason ?? "",
           is_flaker: data.is_flaker ?? false,
           flaker_reason: data.flaker_reason ?? "",
-        });
+        };
+        setForm(next);
+        setInitialJson(JSON.stringify(next));
         setLoading(false);
-      });
-  }, [customerId]);
+      })
+      .catch(() => { setLoadError(true); setLoading(false); });
+  };
+
+  useEffect(() => { loadCustomer(); }, [customerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set$ = (key: keyof FormState, value: string) =>
     setForm(f => ({ ...f, [key]: value }));
@@ -171,8 +170,11 @@ export default function CustomerForm({ customerId }: { customerId?: string }) {
     }));
 
   const save = async () => {
-    if (!form.email.trim()) { setError("Email is required."); return; }
-    if (isNew && !form.password.trim()) { setError("Password is required."); return; }
+    const errs: { email?: string; password?: string } = {};
+    if (!form.email.trim()) errs.email = "Email is required.";
+    if (isNew && !form.password.trim()) errs.password = "Password is required.";
+    setFieldErrors(errs);
+    if (errs.email || errs.password) { setError(""); return; }
     setSaving(true);
     setError("");
     try {
@@ -185,6 +187,8 @@ export default function CustomerForm({ customerId }: { customerId?: string }) {
       );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed to save.");
+      setSaved(true);
+      toast.success("Customer saved.");
       router.push("/admin/customers");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -194,220 +198,163 @@ export default function CustomerForm({ customerId }: { customerId?: string }) {
   };
 
   if (loading) {
-    return (
-      <SkeletonRows />
-    );
+    return <SkeletonRows />;
   }
 
+  if (loadError) {
+    return <ErrorState title="Could not load this customer" onRetry={loadCustomer} />;
+  }
+
+  const socials: { key: keyof FormState; label: string; placeholder: string }[] = [
+    { key: "facebook_url", label: "Facebook", placeholder: "https://facebook.com/username" },
+    { key: "instagram_url", label: "Instagram", placeholder: "https://instagram.com/username" },
+    { key: "tiktok_url", label: "TikTok", placeholder: "https://tiktok.com/@username" },
+    { key: "twitter_url", label: "X / Twitter", placeholder: "https://x.com/username" },
+  ];
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <Link href="/admin/customers" className="inline-flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors mb-3">
-            <span className="material-symbols-outlined text-[13px]">arrow_back</span>
-            Back to Customers
-          </Link>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">
-            {isNew ? "New Customer" : `${form.first_name} ${form.last_name}`.trim() || "Edit Customer"}
-          </h1>
-        </div>
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-1.5 bg-primary border border-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-colors disabled:opacity-50 flex-shrink-0 mt-8 font-medium shadow-sm"
-        >
-          {saving
-            ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            : <span className="material-symbols-outlined text-[14px]">save</span>
-          }
-          {saving ? "Saving…" : "Save Customer"}
-        </button>
-      </div>
+    <form
+      noValidate
+      onSubmit={(e) => { e.preventDefault(); save(); }}
+      className="mx-auto max-w-5xl space-y-5"
+    >
+      <PageHeader
+        back={{ href: "/admin/customers", label: "Back to customers" }}
+        title={isNew ? "New customer" : `${form.first_name} ${form.last_name}`.trim() || "Edit customer"}
+        className="!mb-0"
+      />
+
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {/* Personal info */}
-      <div className="bg-panel border border-line/30 p-5 space-y-4 rounded-lg">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">Personal Information</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label className={LABEL}>First Name</label>
-            <input value={form.first_name} onChange={e => set$("first_name", e.target.value)} placeholder="Juan" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Last Name</label>
-            <input value={form.last_name} onChange={e => set$("last_name", e.target.value)} placeholder="dela Cruz" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Email <span className="text-red-400">*</span></label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={e => set$("email", e.target.value)}
-              placeholder="juan@example.com"
-              className={INPUT}
-            />
-          </div>
+      <Card>
+        <CardHeader title="Personal information" />
+        <FormGrid>
+          <Input label="First name" value={form.first_name} onChange={e => set$("first_name", e.target.value)} placeholder="Juan" autoComplete="given-name" />
+          <Input label="Last name" value={form.last_name} onChange={e => set$("last_name", e.target.value)} placeholder="dela Cruz" autoComplete="family-name" />
+          <Input
+            label="Email"
+            required
+            type="email"
+            value={form.email}
+            error={fieldErrors.email}
+            onChange={e => set$("email", e.target.value)}
+            placeholder="juan@example.com"
+          />
           {isNew && (
+            <div className="relative">
+              <Input
+                label="Password"
+                required
+                type={showPassword ? "text" : "password"}
+                value={form.password}
+                error={fieldErrors.password}
+                onChange={e => set$("password", e.target.value)}
+                placeholder="Min. 6 characters"
+                autoComplete="new-password"
+                className="pr-12"
+              />
+              {/* Sits in the 36/44px input row, below the label (label ≈ 26px tall). */}
+              <IconButton
+                icon={showPassword ? "visibility_off" : "visibility"}
+                label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword(p => !p)}
+                className="absolute right-0 top-[26px]"
+              />
+            </div>
+          )}
+        </FormGrid>
+      </Card>
+
+      {/* Account Status */}
+      <Card>
+        <CardHeader title="Account status" />
+        <div className="space-y-5">
+          <Switch
+            label="Block account"
+            description="Blocked customers cannot sign in or place orders."
+            checked={form.is_blocked}
+            onChange={(v) => setForm(f => ({ ...f, is_blocked: v }))}
+          />
+          {form.is_blocked && (
             <div>
-              <label className={LABEL}>Password <span className="text-red-400">*</span></label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={form.password}
-                  onChange={e => set$("password", e.target.value)}
-                  placeholder="Min. 6 characters"
-                  className={`${INPUT} pr-10`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(p => !p)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-accent/50 hover:text-primary transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    {showPassword ? "visibility_off" : "visibility"}
-                  </span>
-                </button>
-              </div>
+              <span className="ui-label mb-1.5 block">Reason for block</span>
+              <RichTextEditor value={form.block_reason} onChange={(html) => set$("block_reason", html)} />
+            </div>
+          )}
+
+          <hr className="border-line/20" />
+
+          <Switch
+            label="Flaker account"
+            description="Flakers can still order on checkout but cannot place pre-orders."
+            checked={form.is_flaker}
+            onChange={(v) => setForm(f => ({ ...f, is_flaker: v }))}
+          />
+          {form.is_flaker && (
+            <div>
+              <span className="ui-label mb-1.5 block">Reason for flaker status</span>
+              <RichTextEditor value={form.flaker_reason} onChange={(html) => set$("flaker_reason", html)} />
             </div>
           )}
         </div>
-      </div>
-
-      {/* Account Status */}
-      <div className="bg-panel border border-line/30 p-5 space-y-4 rounded-lg">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">Account Status</p>
-        <button
-          type="button"
-          onClick={() => setForm(f => ({ ...f, is_blocked: !f.is_blocked }))}
-          className={`w-full flex items-center justify-between px-4 py-3 border transition-colors ${
-            form.is_blocked
-              ? "border-red-500/50 bg-red-500/10"
-              : "border-line/50 bg-deep hover:border-accent/30"
-          }`}
-        >
-          <div>
-            <p className="tabular-nums text-[11px] text-left text-fg font-medium">Block Account</p>
-            <p className="tabular-nums text-[10px] text-accent/60 text-left mt-0.5">
-              Blocked customers cannot sign in or place orders
-            </p>
-          </div>
-          <div className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${form.is_blocked ? "bg-red-500" : "bg-line/40"}`}>
-            <span
-              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-white transition-transform"
-              style={{ transform: `translateX(${form.is_blocked ? "0.125rem" : "-1.125rem"})` }}
-            />
-          </div>
-        </button>
-
-        {form.is_blocked && (
-          <div>
-            <label className="block tabular-nums text-[10px] uppercase text-red-400/70 mb-1.5 tracking-wider font-medium">
-              Reason Block
-            </label>
-            <RichTextEditor value={form.block_reason} onChange={(html) => set$("block_reason", html)} />
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setForm(f => ({ ...f, is_flaker: !f.is_flaker }))}
-          className={`w-full flex items-center justify-between px-4 py-3 border transition-colors ${
-            form.is_flaker
-              ? "border-amber-500/50 bg-amber-500/10"
-              : "border-line/50 bg-deep hover:border-accent/30"
-          }`}
-        >
-          <div>
-            <p className="tabular-nums text-[11px] text-left text-fg font-medium">Flaker Account</p>
-            <p className="tabular-nums text-[10px] text-accent/60 text-left mt-0.5">
-              Flakers can still order on checkout but cannot place pre-orders
-            </p>
-          </div>
-          <div className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${form.is_flaker ? "bg-amber-500" : "bg-line/40"}`}>
-            <span
-              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-white transition-transform"
-              style={{ transform: `translateX(${form.is_flaker ? "0.125rem" : "-1.125rem"})` }}
-            />
-          </div>
-        </button>
-
-        {form.is_flaker && (
-          <div>
-            <label className="block tabular-nums text-[10px] uppercase text-amber-400/70 mb-1.5 tracking-wider font-medium">
-              Reason Become Flaker
-            </label>
-            <RichTextEditor value={form.flaker_reason} onChange={(html) => set$("flaker_reason", html)} />
-          </div>
-        )}
-      </div>
+      </Card>
 
       {/* Billing & Shipping */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <AddressBlock title="Billing Address" prefix="billing" form={form} set$={set$} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <AddressBlock title="Billing address" prefix="billing" form={form} set$={set$} />
         <AddressBlock
-          title="Shipping Address"
+          title="Shipping address"
           prefix="shipping"
           form={form}
           set$={set$}
           extra={
-            <button
-              type="button"
-              onClick={copyBillingToShipping}
-              className="flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors"
-            >
-              <span className="material-symbols-outlined text-[12px]">content_copy</span>
+            <Button variant="ghost" size="sm" icon="content_copy" onClick={copyBillingToShipping}>
               Same as billing
-            </button>
+            </Button>
           }
         />
       </div>
 
       {/* Social Media */}
-      <div className="bg-panel border border-line/30 p-5 space-y-3 rounded-lg">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">Social Media</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {[
-            { key: "facebook_url" as keyof FormState, label: "Facebook", placeholder: "https://facebook.com/username", icon: "group" },
-            { key: "instagram_url" as keyof FormState, label: "Instagram", placeholder: "https://instagram.com/username", icon: "photo_camera" },
-            { key: "tiktok_url" as keyof FormState, label: "TikTok", placeholder: "https://tiktok.com/@username", icon: "music_video" },
-            { key: "twitter_url" as keyof FormState, label: "X / Twitter", placeholder: "https://x.com/username", icon: "alternate_email" },
-          ].map(({ key, label, placeholder, icon }) => (
-            <div key={key}>
-              <label className={LABEL}>
-                <span className="inline-flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[11px]">{icon}</span>
-                  {label}
-                </span>
-              </label>
-              <input
-                type="url"
-                value={String(form[key])}
-                onChange={e => set$(key, e.target.value)}
-                placeholder={placeholder}
-                className={INPUT}
-              />
-            </div>
+      <Card>
+        <CardHeader title="Social media" />
+        <FormGrid>
+          {socials.map(({ key, label, placeholder }) => (
+            <Input
+              key={key}
+              label={label}
+              type="url"
+              value={String(form[key])}
+              onChange={e => set$(key, e.target.value)}
+              placeholder={placeholder}
+            />
           ))}
-        </div>
-      </div>
+        </FormGrid>
+      </Card>
 
       {customerId && <CustomerOrders customerId={customerId} />}
 
-      {error && <p className="tabular-nums text-[11px] text-red-400">{error}</p>}
-    </div>
+      <StickyActionBar dirty={dirty}>
+        <Button variant="outline" href="/admin/customers">Cancel</Button>
+        <Button type="submit" icon="save" loading={saving}>
+          {saving ? "Saving…" : "Save customer"}
+        </Button>
+      </StickyActionBar>
+    </form>
   );
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
-  "pre-order": "text-purple-400 border-purple-400/30 bg-purple-400/10",
-  "hold pre-order": "text-fuchsia-400 border-fuchsia-400/30 bg-fuchsia-400/10",
-  processing: "text-orange-400 border-orange-400/30 bg-orange-400/10",
-  confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
-  shipped: "text-cyan-400 border-cyan-400/30 bg-cyan-400/10",
-  completed: "text-emerald-400 border-emerald-400/30 bg-emerald-400/10",
-  cancelled: "text-accent/60 border-accent/20 bg-accent/5",
-  refunded: "text-accent/60 border-accent/20 bg-accent/5",
+const STATUS_TONE: Record<string, Tone> = {
+  pending: "warning",
+  "pre-order": "primary",
+  "hold pre-order": "primary",
+  processing: "warning",
+  confirmed: "info",
+  shipped: "info",
+  completed: "success",
+  cancelled: "neutral",
+  refunded: "neutral",
 };
 
 const fmtDate = (iso: string) =>
@@ -433,54 +380,52 @@ function CustomerOrders({ customerId }: { customerId: string }) {
     .reduce((sum, o) => sum + (o.estimated_total ?? 0), 0);
 
   return (
-    <div className="bg-panel border border-line/30 p-5 space-y-3 rounded-lg">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">
-          Orders{orders && <span className="text-accent/50 font-normal ml-1.5">({orders.length})</span>}
-        </p>
-        {orders && orders.length > 0 && (
-          <p className="tabular-nums text-[11px] text-accent/60">
-            Total spent <span className="text-primary font-bold">₱{total.toLocaleString()}</span>
-          </p>
-        )}
-      </div>
+    <Card>
+      <CardHeader
+        title={orders ? `Orders (${orders.length})` : "Orders"}
+        actions={
+          orders && orders.length > 0 ? (
+            <p className="ui-helper">
+              Total spent <span className="font-bold text-primary">₱{total.toLocaleString()}</span>
+            </p>
+          ) : undefined
+        }
+      />
 
       {error ? (
-        <p className="tabular-nums text-[11px] text-red-400">{error}</p>
+        <Alert tone="danger">{error}</Alert>
       ) : !orders ? (
         <SkeletonRows />
       ) : orders.length === 0 ? (
-        <p className="tabular-nums text-[12px] text-accent/50 py-4 text-center">No orders yet.</p>
+        <p className="py-4 text-center text-[14px] text-accent/70">No orders yet.</p>
       ) : (
-        <div className="divide-y divide-line/15 border border-line/20 rounded-md">
+        <div className="divide-y divide-line/15 rounded-md border border-line/20">
           {orders.map(o => (
             <Link
               key={o.id}
               href={`/admin/orders/${o.id}`}
-              className="flex items-start justify-between gap-4 px-4 py-3 hover:bg-deep transition-colors"
+              className="ui-focus flex items-start justify-between gap-4 px-3 py-3 transition-colors hover:bg-fg/[0.04] sm:px-4"
             >
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-[13px] text-fg font-semibold">
+              <div className="min-w-0 space-y-1">
+                <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-fg">
                   {o.order_number != null ? `#${o.order_number}` : "Order"}
-                  <span className={`ml-2 align-middle tabular-nums text-[9px] uppercase px-1.5 py-px border tracking-wider font-medium rounded ${STATUS_COLORS[o.status] ?? "text-accent/60"}`}>
-                    {o.status}
-                  </span>
+                  <StatusBadge tone={STATUS_TONE[o.status] ?? "neutral"}>{o.status}</StatusBadge>
                 </p>
-                <p className="tabular-nums text-[11px] text-accent/60 truncate">
+                <p className="truncate text-[13px] text-accent/80">
                   {(o.items ?? []).map(it => `${it.product} ×${it.qty}`).join(", ") || "—"}
                 </p>
-                <p className="tabular-nums text-[10px] text-accent/50">
+                <p className="ui-helper">
                   Paid {fmtDate(o.payment_date ?? o.created_at)}
                   {o.payment_method && ` · ${o.payment_method}`}
                 </p>
               </div>
-              <span className="tabular-nums text-[13px] text-primary font-bold flex-shrink-0">
+              <span className="shrink-0 text-[14px] font-bold tabular-nums text-primary">
                 ₱{(o.estimated_total ?? 0).toLocaleString()}
               </span>
             </Link>
           ))}
         </div>
       )}
-    </div>
+    </Card>
   );
 }

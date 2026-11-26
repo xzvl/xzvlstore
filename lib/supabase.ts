@@ -14,6 +14,8 @@ export type OrderItem = {
   qty: number;
   unit_price: number;
   subtotal: number;
+  /** Per-item taxable override set on the order. Missing = follow the product's own `taxable`. */
+  taxable?: boolean;
   /** Current product thumbnail, attached at read time for display — not stored on the row. */
   image?: string | null;
   /** Current product slug, attached at read time for linking to /product/[slug] — not stored on the row. */
@@ -88,6 +90,9 @@ export type DbProduct = {
   sku: string | null;
   price: number;
   sale_price: number | null;
+  /** Sale window (YYYY-MM-DD, Manila, inclusive). Null = open-ended. */
+  sale_start?: string | null;
+  sale_end?: string | null;
   cost: number;
   stock: number;
   brands: string | null;

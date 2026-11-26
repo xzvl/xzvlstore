@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import type { SiteContent } from "@/lib/site-content";
 import BrandingTab from "./_BrandingTab";
 import HeaderTab from "./_HeaderTab";
@@ -14,11 +13,11 @@ import ColorsTab from "./_ColorsTab";
 import PaymentTab from "./_PaymentTab";
 import ShippingTab from "./_ShippingTab";
 import EmailTab from "./_EmailTab";
-import { SkeletonRows } from "@/components/Skeleton";
+import { Alert, Button, PageHeader, SkeletonRows, useToast } from "@/components/admin/ui";
 
 const TABS = [
   { key: "branding", label: "Branding", icon: "image" },
-  { key: "pos", label: "Point of Sale", icon: "point_of_sale" },
+  { key: "pos", label: "Point of sale", icon: "point_of_sale" },
   { key: "payment", label: "Payment", icon: "payments" },
   { key: "shipping", label: "Shipping", icon: "local_shipping" },
   { key: "header", label: "Header", icon: "web_asset" },
@@ -34,44 +33,31 @@ type TabKey = (typeof TABS)[number]["key"];
 
 function ClearCacheButton() {
   const [clearing, setClearing] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const toast = useToast();
 
   async function clearCache() {
     setClearing(true);
-    setResult(null);
     try {
       const res = await fetch("/api/admin/revalidate", { method: "POST" });
       if (!res.ok) throw new Error();
-      setResult({ ok: true, text: "Cache cleared — pages will rebuild on their next visit." });
+      toast.success("Cache cleared. Pages will rebuild on their next visit.");
     } catch {
-      setResult({ ok: false, text: "Failed to clear the cache." });
+      toast.error("Failed to clear the cache.");
     } finally {
       setClearing(false);
-      setTimeout(() => setResult(null), 5000);
     }
   }
 
   return (
-    <div className="flex items-center gap-3">
-      {result && (
-        <span className={`tabular-nums text-[11px] flex items-center gap-1 ${result.ok ? "text-green-400" : "text-primary"}`}>
-          <span className="material-symbols-outlined text-[14px]">{result.ok ? "check_circle" : "error"}</span>
-          {result.text}
-        </span>
-      )}
-      <button
-        type="button"
-        onClick={clearCache}
-        disabled={clearing}
-        title="Purge the cached storefront pages (Vercel) so they re-fetch the latest data from Supabase"
-        className="flex items-center gap-2 px-4 py-2 border border-line/60 text-accent/60 tabular-nums text-[10px] uppercase hover:border-primary hover:text-primary transition-colors disabled:opacity-50 tracking-wider font-medium"
-      >
-        <span className={`material-symbols-outlined text-[14px] ${clearing ? "animate-spin" : ""}`}>
-          {clearing ? "progress_activity" : "cleaning_services"}
-        </span>
-        Clear Cache
-      </button>
-    </div>
+    <Button
+      variant="outline"
+      icon="cleaning_services"
+      loading={clearing}
+      onClick={clearCache}
+      title="Purge the cached storefront pages (Vercel) so they re-fetch the latest data from Supabase"
+    >
+      Clear cache
+    </Button>
   );
 }
 
@@ -90,58 +76,79 @@ export default function AdminContentPage() {
       .catch(() => setLoadError(true));
   }, []);
 
-  if (loadError) {
-    return <p className="tabular-nums text-[12px] text-red-400 py-8">Failed to load site content.</p>;
+  function onTabKey(e: React.KeyboardEvent, i: number) {
+    let n = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") n = (i + 1) % TABS.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") n = (i - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = TABS.length - 1;
+    if (n < 0) return;
+    e.preventDefault();
+    setActive(TABS[n].key);
+    document.getElementById(`content-tab-${TABS[n].key}`)?.focus();
   }
 
-  if (!content) {
+  if (loadError) {
     return (
-      <SkeletonRows />
+      <div className="mx-auto max-w-5xl">
+        <PageHeader title="Site content" />
+        <Alert tone="danger" title="Failed to load site content.">Reload the page to try again.</Alert>
+      </div>
     );
   }
 
+  if (!content) {
+    return <SkeletonRows />;
+  }
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex items-end justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Site Content</h1>
-          <p className="tabular-nums text-[11px] text-accent/60 mt-1">
-            Edit the storefront&apos;s logo, menus, homepage hero, footer and colors. Saving refreshes the live pages automatically.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <ClearCacheButton />
-          <Link
-            href="/"
-            target="_blank"
-            className="flex items-center gap-2 px-4 py-2 border border-line/60 text-accent/60 tabular-nums text-[10px] uppercase hover:border-primary hover:text-primary transition-colors tracking-wider font-medium"
-          >
-            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-            Preview Site
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto min-w-0 max-w-5xl">
+      <PageHeader
+        title="Site content"
+        description="Edit the storefront's logo, menus, homepage hero, footer and colors. Saving refreshes the live pages automatically."
+        actions={
+          <>
+            <ClearCacheButton />
+            <Button variant="outline" icon="open_in_new" href="/" target="_blank" rel="noopener">
+              Preview site
+            </Button>
+          </>
+        }
+      />
 
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
-        <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible w-full lg:w-48 lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r border-line/30 pb-2 lg:pb-0 lg:pr-4 scrollbar-none">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setActive(t.key)}
-              className={`flex items-center gap-2 px-3 py-2.5 tabular-nums text-[11px] transition-colors whitespace-nowrap flex-shrink-0 lg:w-full border-l-2 font-medium rounded-none ${
-                active === t.key
-                  ? "text-primary border-primary bg-primary/5"
-                  : "text-accent/70 border-transparent hover:text-fg hover:bg-panel"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[16px]">{t.icon}</span>
-              {t.label}
-            </button>
-          ))}
-        </nav>
+      <div className="flex flex-col items-start gap-4 lg:flex-row lg:gap-6">
+        <div
+          role="tablist"
+          aria-label="Site content sections"
+          className="flex w-full min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-b border-line/30 pb-2 scrollbar-none lg:w-48 lg:flex-shrink-0 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:pb-0 lg:pr-4"
+        >
+          {TABS.map((t, i) => {
+            const on = active === t.key;
+            return (
+              <button
+                key={t.key}
+                id={`content-tab-${t.key}`}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-controls="content-tabpanel"
+                tabIndex={on ? 0 : -1}
+                onClick={() => setActive(t.key)}
+                onKeyDown={(e) => onTabKey(e, i)}
+                className={`ui-focus flex h-11 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-md border-b-2 px-3 text-[14px] font-medium transition-colors lg:w-full lg:rounded-l-none lg:border-b-0 lg:border-l-2 ${
+                  on
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-transparent text-accent/80 hover:bg-fg/[0.05] hover:text-fg"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden>{t.icon}</span>
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
 
-        <div className="flex-1 min-w-0 w-full">
+        <div id="content-tabpanel" role="tabpanel" aria-labelledby={`content-tab-${active}`} className="w-full min-w-0 flex-1">
           {active === "branding" && (
             <BrandingTab initial={content.branding} onSaved={(branding) => setContent((c) => c && { ...c, branding })} />
           )}

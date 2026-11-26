@@ -1,8 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
-import Link from "next/link";
-import { SkeletonRows } from "@/components/Skeleton";
+import { useEffect, useState } from "react";
+import {
+  ActionMenu, Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, PageToolbar,
+  SearchInput, SkeletonRows, StatusBadge, useToast,
+} from "@/components/admin/ui";
+import type { ActionMenuItem } from "@/components/admin/ui";
 
 type Customer = {
   id: string;
@@ -24,12 +27,6 @@ type Customer = {
   order_count: number;
 };
 
-const PROVIDER_COLORS: Record<string, string> = {
-  email: "text-accent/70 border-line/50",
-  google: "text-blue-400 border-blue-400/40",
-  facebook: "text-blue-500 border-blue-500/40",
-};
-
 const SOCIALS: { key: keyof Customer; icon: string; title: string }[] = [
   { key: "facebook_url", icon: "group", title: "Facebook" },
   { key: "instagram_url", icon: "photo_camera", title: "Instagram" },
@@ -41,22 +38,25 @@ function initials(c: Customer) {
   return `${c.first_name?.[0] ?? ""}${c.last_name?.[0] ?? ""}`.toUpperCase() || c.email[0].toUpperCase();
 }
 
+const fullName = (c: Customer) => [c.first_name, c.last_name].filter(Boolean).join(" ");
+const location = (c: Customer) => [c.billing_city, c.billing_state].filter(Boolean).join(", ");
+
 function SocialIcons({ c }: { c: Customer }) {
   const links = SOCIALS.filter((s) => c[s.key]);
   if (links.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center">
       {links.map((s) => (
         <a
           key={s.key}
           href={c[s.key] as string}
           target="_blank"
           rel="noopener noreferrer"
+          aria-label={`${s.title} profile of ${fullName(c) || c.email}`}
           title={s.title}
-          onClick={(e) => e.stopPropagation()}
-          className="text-accent/60 hover:text-primary transition-colors"
+          className="ui-focus flex h-8 w-8 items-center justify-center rounded text-accent/70 transition-colors hover:text-primary"
         >
-          <span className="material-symbols-outlined !text-[14px]">{s.icon}</span>
+          <span className="material-symbols-outlined text-[16px]" aria-hidden>{s.icon}</span>
         </a>
       ))}
     </span>
@@ -65,26 +65,51 @@ function SocialIcons({ c }: { c: Customer }) {
 
 function OrderCount({ n }: { n: number }) {
   return (
-    <span className={`inline-flex items-center gap-1 ${n > 0 ? "text-fg font-medium" : "text-accent/40"}`} title={`${n} ${n === 1 ? "order" : "orders"}`}>
-      <span className="material-symbols-outlined !text-[14px]">receipt_long</span>
+    <span className={`inline-flex items-center gap-1 ${n > 0 ? "font-medium text-fg" : "text-accent/60"}`}>
+      <span className="material-symbols-outlined text-[16px]" aria-hidden>receipt_long</span>
       {n}
+      <span className="sr-only">{n === 1 ? "order" : "orders"}</span>
     </span>
   );
 }
 
+function Flags({ c }: { c: Customer }) {
+  return (
+    <>
+      {c.is_blocked && <StatusBadge tone="danger" icon="block">Blocked</StatusBadge>}
+      {c.is_flaker && <StatusBadge tone="warning" icon="warning">Flaker</StatusBadge>}
+    </>
+  );
+}
+
+function Avatar({ c, size }: { c: Customer; size: "sm" | "md" }) {
+  return (
+    <div
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 font-bold text-primary ${size === "md" ? "h-10 w-10 text-[13px]" : "h-8 w-8 text-[12px]"}`}
+    >
+      {initials(c)}
+    </div>
+  );
+}
+
 export default function CustomersPage() {
+  const toast = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [search, setSearch] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmCustomer, setConfirmCustomer] = useState<Customer | null>(null);
   const [blockingId, setBlockingId] = useState<string | null>(null);
 
   const load = () => {
     setLoading(true);
+    setLoadError(false);
     fetch("/api/admin/customers")
       .then(r => r.json())
-      .then(data => { setCustomers(Array.isArray(data) ? data : []); setLoading(false); });
+      .then(data => { setCustomers(Array.isArray(data) ? data : []); setLoading(false); })
+      .catch(() => { setLoadError(true); setLoading(false); });
   };
 
   useEffect(() => { load(); }, []);
@@ -100,323 +125,195 @@ export default function CustomersPage() {
 
   const handleDelete = async (id: string) => {
     setDeletingId(id);
-    await fetch(`/api/admin/customers/${id}`, { method: "DELETE" });
+    try {
+      const res = await fetch(`/api/admin/customers/${id}`, { method: "DELETE" });
+      if (res.ok) toast.success("Customer deleted.");
+      else toast.error("Could not delete this customer.");
+    } catch {
+      toast.error("Could not delete this customer.");
+    }
     setDeletingId(null);
-    setConfirmId(null);
+    setConfirmCustomer(null);
     load();
   };
 
   const handleToggle = async (c: Customer, field: "is_blocked" | "is_flaker") => {
     setBlockingId(c.id);
-    const res = await fetch(`/api/admin/customers/${c.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: !c[field] }),
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      setCustomers(prev => prev.map(x => (x.id === c.id ? { ...x, ...updated } : x)));
+    try {
+      const res = await fetch(`/api/admin/customers/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [field]: !c[field] }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setCustomers(prev => prev.map(x => (x.id === c.id ? { ...x, ...updated } : x)));
+        toast.success("Customer updated.");
+      } else {
+        toast.error("Could not update this customer.");
+      }
+    } catch {
+      toast.error("Could not update this customer.");
     }
     setBlockingId(null);
   };
 
+  const menuItems = (c: Customer): ActionMenuItem[] => [
+    {
+      label: c.is_flaker ? "Remove flaker flag" : "Mark as flaker",
+      icon: c.is_flaker ? "remove_moderator" : "warning",
+      onClick: () => handleToggle(c, "is_flaker"),
+      disabled: blockingId === c.id,
+    },
+    {
+      label: c.is_blocked ? "Unblock" : "Block",
+      icon: c.is_blocked ? "lock_open" : "block",
+      onClick: () => handleToggle(c, "is_blocked"),
+      disabled: blockingId === c.id,
+    },
+    { label: "Delete", icon: "delete", destructive: true, onClick: () => setConfirmCustomer(c) },
+  ];
+
+  const editBtn = (c: Customer) => (
+    <Button
+      href={`/admin/customers/${c.id}`}
+      variant="outline"
+      size="sm"
+      icon="edit"
+      aria-label={`Edit ${fullName(c) || c.email}`}
+    >
+      Edit
+    </Button>
+  );
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Customers</h1>
-        </div>
-        <Link
-          href="/admin/customers/new"
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-        >
-          <span className="material-symbols-outlined text-[14px]">person_add</span>
-          New Customer
-        </Link>
-      </div>
+    <div>
+      <PageHeader
+        title="Customers"
+        actions={<Button href="/admin/customers/new" icon="person_add">New customer</Button>}
+      />
 
-      {/* Search + count */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 bg-panel border border-line/40 focus-within:border-primary px-4 py-2.5 transition-colors flex-1 max-w-xs rounded-lg">
-          <span className="material-symbols-outlined text-accent/50 text-[16px]">search</span>
-          <input
-            type="text"
-            placeholder="Search by name, email, or city…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="flex-1 bg-transparent text-fg tabular-nums text-[12px] focus:outline-none placeholder:text-accent/40"
-          />
-          {search && (
-            <button onClick={() => setSearch("")} className="text-accent/50 hover:text-primary transition-colors">
-              <span className="material-symbols-outlined text-[14px]">close</span>
-            </button>
-          )}
-        </div>
-        {!loading && (
-          <span className="tabular-nums text-[11px] text-accent/50">
-            {filtered.length} {filtered.length === 1 ? "customer" : "customers"}
-          </span>
-        )}
-      </div>
+      <PageToolbar
+        trailing={
+          !loading && !loadError ? (
+            <span className="ui-helper" aria-live="polite">
+              {filtered.length} {filtered.length === 1 ? "customer" : "customers"}
+            </span>
+          ) : undefined
+        }
+      >
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          label="Search customers"
+          placeholder="Search by name, email, or city…"
+          className="w-full sm:max-w-sm"
+        />
+      </PageToolbar>
 
-      {/* Table */}
       {loading ? (
         <SkeletonRows />
+      ) : loadError ? (
+        <ErrorState title="Could not load customers" onRetry={load} />
       ) : filtered.length === 0 ? (
-        <div className="bg-panel border border-line/20 p-12 text-center rounded-lg">
-          <span className="material-symbols-outlined text-[32px] text-accent/40 block mb-3">group</span>
-          <p className="tabular-nums text-[12px] text-accent/50">
-            {search ? "No customers match your search." : "No customers yet."}
-          </p>
-        </div>
+        <EmptyState
+          icon="group"
+          title={search ? "No customers match your search" : "No customers yet"}
+          description={search ? "Try a different name, email or city." : undefined}
+          action={search ? <Button variant="outline" onClick={() => setSearch("")}>Clear search</Button> : undefined}
+        />
       ) : (
         <>
-          {/* ── Mobile cards (hidden on md+) ── */}
-          <div className="md:hidden space-y-2">
+          {/* Phones: cards */}
+          <ul className="space-y-2 md:hidden">
             {filtered.map(c => (
-              <div key={c.id} className="bg-panel border border-line/20 rounded-lg">
-                <div className="flex gap-3 p-3">
-                  {/* Initial circle */}
-                  <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0">
-                    <span className="tabular-nums text-[11px] text-primary font-bold">{initials(c)}</span>
-                  </div>
-
-                  {/* Details */}
-                  <div className="flex-1 min-w-0 space-y-1">
-                    {/* Row 1: Name | provider */}
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-[13px] text-fg truncate">
-                        {[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}
-                      </p>
-                      <SocialIcons c={c} />
-                      {c.is_blocked && (
-                        <span className="tabular-nums text-[9px] uppercase border border-red-500/40 bg-red-500/10 text-red-400 px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded">
-                          blocked
-                        </span>
-                      )}
-                      {c.is_flaker && (
-                        <span className="tabular-nums text-[9px] uppercase border border-amber-500/40 bg-amber-500/10 text-amber-400 px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded">
-                          flaker
-                        </span>
-                      )}
-                      <span className={`tabular-nums text-[9px] uppercase border px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded ${PROVIDER_COLORS[c.auth_provider] ?? PROVIDER_COLORS.email}`}>
-                        {c.auth_provider}
-                      </span>
+              <li key={c.id} className="rounded-lg border border-line/30 bg-panel p-3">
+                <div className="flex gap-3">
+                  <Avatar c={c} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="truncate text-[14px] font-semibold text-fg">{fullName(c) || "—"}</p>
+                      <Flags c={c} />
                     </div>
-
-                    {/* Row 2: email | phone */}
-                    <p className="tabular-nums text-[11px] text-accent/70 flex flex-wrap items-center gap-x-1.5">
-                      <span className="truncate">{c.email}</span>
-                      {c.billing_phone && (
-                        <>
-                          <span className="text-line/60">|</span>
-                          <span className="flex-shrink-0">{c.billing_phone}</span>
-                        </>
-                      )}
+                    <p className="mt-0.5 truncate text-[13px] text-accent/80">{c.email}</p>
+                    <p className="ui-helper mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                      {c.billing_phone && <span>{c.billing_phone}</span>}
+                      {c.billing_phone && location(c) && <span aria-hidden>·</span>}
+                      {location(c) && <span>{location(c)}</span>}
                     </p>
-
-                    {/* Row 3: location | orders | pencil | trash */}
-                    <div className="flex items-center gap-2">
-                      <p className="tabular-nums text-[11px] text-accent/60 flex-1 truncate">
-                        {[c.billing_city, c.billing_state].filter(Boolean).join(", ") || "—"}
-                      </p>
-                      <span className="tabular-nums text-[11px] flex-shrink-0">
-                        <OrderCount n={c.order_count} />
-                      </span>
-                      <Link href={`/admin/customers/${c.id}`} className="text-accent/50 hover:text-primary transition-colors flex-shrink-0" title="Edit">
-                        <span className="material-symbols-outlined text-[16px]">edit</span>
-                      </Link>
-                      <button
-                        onClick={() => handleToggle(c, "is_flaker")}
-                        disabled={blockingId === c.id}
-                        className={`transition-colors flex-shrink-0 disabled:opacity-40 ${c.is_flaker ? "text-amber-400 hover:text-green-400" : "text-accent/50 hover:text-amber-400"}`}
-                        title={c.is_flaker ? "Remove flaker" : "Mark as flaker"}
-                      >
-                        <span className="material-symbols-outlined text-[16px]">{c.is_flaker ? "remove_moderator" : "warning"}</span>
-                      </button>
-                      <button
-                        onClick={() => handleToggle(c, "is_blocked")}
-                        disabled={blockingId === c.id}
-                        className={`transition-colors flex-shrink-0 disabled:opacity-40 ${c.is_blocked ? "text-red-400 hover:text-green-400" : "text-accent/50 hover:text-red-400"}`}
-                        title={c.is_blocked ? "Unblock" : "Block"}
-                      >
-                        <span className="material-symbols-outlined text-[16px]">{c.is_blocked ? "lock_open" : "block"}</span>
-                      </button>
-                      <button onClick={() => setConfirmId(confirmId === c.id ? null : c.id)} className="text-accent/50 hover:text-red-400 transition-colors flex-shrink-0" title="Delete">
-                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                      </button>
-                    </div>
+                    <p className="ui-helper mt-1 flex items-center gap-3">
+                      <span className="capitalize">{c.auth_provider}</span>
+                      <OrderCount n={c.order_count} />
+                    </p>
                   </div>
                 </div>
-
-                {/* Delete confirmation */}
-                {confirmId === c.id && (
-                  <div className="border-t border-red-900/30 bg-red-500/[0.06] px-4 py-3">
-                    <p className="tabular-nums text-[11px] text-red-300 mb-2">
-                      Delete <span className="text-white">{[c.first_name, c.last_name].filter(Boolean).join(" ") || c.email}</span>? Cannot be undone.
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setConfirmId(null)} className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors">Cancel</button>
-                      <button onClick={() => handleDelete(c.id)} disabled={deletingId === c.id} className="flex items-center gap-1.5 px-3 py-1 bg-red-600/20 border border-red-600/50 text-red-400 tabular-nums text-[11px] hover:bg-red-600/30 transition-colors disabled:opacity-50 font-medium">
-                        {deletingId === c.id ? <span className="material-symbols-outlined animate-spin text-[13px]">progress_activity</span> : <span className="material-symbols-outlined text-[13px]">delete</span>}
-                        {deletingId === c.id ? "Deleting…" : "Delete"}
-                      </button>
-                    </div>
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/20 pt-2">
+                  <SocialIcons c={c} />
+                  <div className="ml-auto flex items-center gap-1">
+                    {editBtn(c)}
+                    <ActionMenu label={`More actions for ${fullName(c) || c.email}`} items={menuItems(c)} />
                   </div>
-                )}
-              </div>
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
 
-          {/* ── Desktop table (hidden below md) ── */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-line/40">
-                {["", "Name", "Email", "Provider", "Location", "Phone", "Orders", ""].map((h, i) => (
-                  <th key={i} className="text-left tabular-nums text-[10px] uppercase text-accent/60 px-3 py-3 whitespace-nowrap tracking-wider font-medium">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(c => (
-                <Fragment key={c.id}>
-                  <tr className="border-b border-line/15 hover:bg-panel transition-colors">
-                    {/* Avatar */}
-                    <td className="px-3 py-3 w-10">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
-                        <span className="tabular-nums text-[10px] text-primary font-bold">{initials(c)}</span>
-                      </div>
-                    </td>
-
-                    {/* Name */}
-                    <td className="px-3 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <p className="font-semibold text-[13px] text-fg whitespace-nowrap">
-                          {[c.first_name, c.last_name].filter(Boolean).join(" ") || "—"}
-                        </p>
+          {/* Tablet+: table */}
+          <div className="hidden overflow-x-auto rounded-lg border border-line/30 bg-panel md:block">
+            <table className="w-full border-collapse text-left">
+              <caption className="sr-only">Customers</caption>
+              <thead>
+                <tr className="border-b border-line/30">
+                  <th scope="col" className="w-10 px-3 py-2.5"><span className="sr-only">Avatar</span></th>
+                  {["Name", "Email", "Provider", "Location", "Phone", "Orders"].map(h => (
+                    <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5 text-[13px] font-medium text-accent/70">{h}</th>
+                  ))}
+                  <th scope="col" className="px-3 py-2.5 text-right text-[13px] font-medium text-accent/70">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(c => (
+                  <tr key={c.id} className="border-b border-line/15 last:border-0 hover:bg-fg/[0.03]">
+                    <td className="px-3 py-2"><Avatar c={c} size="sm" /></td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="whitespace-nowrap text-[14px] font-semibold text-fg">{fullName(c) || "—"}</p>
+                        <Flags c={c} />
                         <SocialIcons c={c} />
-                        {c.is_blocked && (
-                          <span className="tabular-nums text-[9px] uppercase border border-red-500/40 bg-red-500/10 text-red-400 px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded">
-                            blocked
-                          </span>
-                        )}
-                        {c.is_flaker && (
-                          <span className="tabular-nums text-[9px] uppercase border border-amber-500/40 bg-amber-500/10 text-amber-400 px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded">
-                            flaker
-                          </span>
-                        )}
                       </div>
-                      <p className="tabular-nums text-[10px] text-accent/50 mt-0.5">
+                      <p className="ui-helper mt-0.5">
                         {new Date(c.created_at).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" })}
                       </p>
                     </td>
-
-                    {/* Email */}
-                    <td className="px-3 py-3 tabular-nums text-[12px] text-accent/70 whitespace-nowrap">
-                      {c.email}
-                    </td>
-
-                    {/* Provider */}
-                    <td className="px-3 py-3">
-                      <span className={`inline-flex items-center tabular-nums text-[10px] uppercase border px-2 py-0.5 tracking-wider font-medium rounded ${PROVIDER_COLORS[c.auth_provider] ?? PROVIDER_COLORS.email}`}>
-                        {c.auth_provider}
-                      </span>
-                    </td>
-
-                    {/* Location */}
-                    <td className="px-3 py-3 tabular-nums text-[12px] text-accent/70 whitespace-nowrap">
-                      {[c.billing_city, c.billing_state].filter(Boolean).join(", ") || "—"}
-                    </td>
-
-                    {/* Phone */}
-                    <td className="px-3 py-3 tabular-nums text-[12px] text-accent/70 whitespace-nowrap">
-                      {c.billing_phone || "—"}
-                    </td>
-
-                    {/* Orders */}
-                    <td className="px-3 py-3 tabular-nums text-[12px] whitespace-nowrap">
-                      <OrderCount n={c.order_count} />
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-3 py-3">
-                      <div className="flex items-center gap-1 justify-end">
-                        <Link
-                          href={`/admin/customers/${c.id}`}
-                          className="p-1.5 text-accent/50 hover:text-primary transition-colors"
-                          title="Edit"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">edit</span>
-                        </Link>
-                        <button
-                          onClick={() => handleToggle(c, "is_flaker")}
-                          disabled={blockingId === c.id}
-                          className={`p-1.5 transition-colors disabled:opacity-40 ${c.is_flaker ? "text-amber-400 hover:text-green-400" : "text-accent/50 hover:text-amber-400"}`}
-                          title={c.is_flaker ? "Remove flaker" : "Mark as flaker"}
-                        >
-                          <span className="material-symbols-outlined text-[16px]">{c.is_flaker ? "remove_moderator" : "warning"}</span>
-                        </button>
-                        <button
-                          onClick={() => handleToggle(c, "is_blocked")}
-                          disabled={blockingId === c.id}
-                          className={`p-1.5 transition-colors disabled:opacity-40 ${c.is_blocked ? "text-red-400 hover:text-green-400" : "text-accent/50 hover:text-red-400"}`}
-                          title={c.is_blocked ? "Unblock" : "Block"}
-                        >
-                          <span className="material-symbols-outlined text-[16px]">{c.is_blocked ? "lock_open" : "block"}</span>
-                        </button>
-                        <button
-                          onClick={() => setConfirmId(confirmId === c.id ? null : c.id)}
-                          className="p-1.5 text-accent/50 hover:text-red-400 transition-colors"
-                          title="Delete"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">delete</span>
-                        </button>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-accent/80">{c.email}</td>
+                    <td className="px-3 py-2 text-[13px] capitalize text-accent/80">{c.auth_provider}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-accent/80">{location(c) || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-accent/80">{c.billing_phone || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px]"><OrderCount n={c.order_count} /></td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center justify-end gap-1">
+                        {editBtn(c)}
+                        <ActionMenu label={`More actions for ${fullName(c) || c.email}`} items={menuItems(c)} />
                       </div>
                     </td>
                   </tr>
-
-                  {/* Delete confirmation row */}
-                  {confirmId === c.id && (
-                    <tr className="border-b border-line/15 bg-red-500/[0.06]">
-                      <td colSpan={8} className="px-5 py-3">
-                        <div className="flex items-center justify-between gap-4">
-                          <p className="tabular-nums text-[11px] text-red-300">
-                            Delete <span className="text-white">{[c.first_name, c.last_name].filter(Boolean).join(" ") || c.email}</span>? This also deletes their account and cannot be undone.
-                          </p>
-                          <div className="flex items-center gap-3 flex-shrink-0">
-                            <button
-                              onClick={() => setConfirmId(null)}
-                              className="tabular-nums text-[11px] text-accent/70 hover:text-fg transition-colors"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              onClick={() => handleDelete(c.id)}
-                              disabled={deletingId === c.id}
-                              className="flex items-center gap-1.5 px-4 py-1.5 bg-red-600/20 border border-red-600/50 text-red-400 tabular-nums text-[11px] hover:bg-red-600/30 transition-colors disabled:opacity-50 font-medium"
-                            >
-                              {deletingId === c.id
-                                ? <span className="material-symbols-outlined animate-spin text-[13px]">progress_activity</span>
-                                : <span className="material-symbols-outlined text-[13px]">delete</span>
-                              }
-                              {deletingId === c.id ? "Deleting…" : "Delete"}
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmCustomer !== null}
+        onCancel={() => setConfirmCustomer(null)}
+        onConfirm={() => confirmCustomer && handleDelete(confirmCustomer.id)}
+        title={`Delete ${confirmCustomer ? fullName(confirmCustomer) || confirmCustomer.email : "customer"}?`}
+        description="This also deletes their account and cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        loading={deletingId !== null}
+      />
     </div>
   );
 }

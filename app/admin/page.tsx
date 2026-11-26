@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Order, DbProduct } from "@/lib/supabase";
+import { EmptyState, PageHeader, Skeleton, StatCard, StatusBadge as KitBadge, type Tone } from "@/components/admin/ui";
 
 type Stats = {
   totalOrders: number;
@@ -27,17 +28,6 @@ type LedgerEntry = {
   entry_date: string;
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
-  "pre-order": "text-purple-400 border-purple-400/30 bg-purple-400/10",
-  "hold pre-order": "text-fuchsia-400 border-fuchsia-400/30 bg-fuchsia-400/10",
-  processing: "text-orange-400 border-orange-400/30 bg-orange-400/10",
-  confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
-  shipped: "text-cyan-400 border-cyan-400/30 bg-cyan-400/10",
-  completed: "text-emerald-400 border-emerald-400/30 bg-emerald-400/10",
-  cancelled: "text-accent/60 border-accent/20 bg-accent/5",
-  refunded: "text-accent/60 border-accent/20 bg-accent/5",
-};
 
 const SERIES = "rgb(var(--c-primary))";
 const DAY = 86_400_000;
@@ -57,29 +47,33 @@ const formatDate = (iso: string) =>
 const isSale = (o: Order) => o.status === "completed";
 const saleDate = (o: Order) => o.payment_date ?? o.created_at;
 
+const STATUS_TONE: Record<string, Tone> = {
+  pending: "warning",
+  "pre-order": "primary",
+  "hold pre-order": "info",
+  processing: "warning",
+  confirmed: "info",
+  shipped: "info",
+  completed: "success",
+  cancelled: "neutral",
+  refunded: "neutral",
+};
+
 function StatusBadge({ status }: { status: string }) {
-  return (
-    <span
-      className={`inline-flex items-center text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded border whitespace-nowrap ${
-        STATUS_COLORS[status] ?? "text-accent/60 border-line/40"
-      }`}
-    >
-      {status}
-    </span>
-  );
+  return <KitBadge tone={STATUS_TONE[status] ?? "neutral"} className="capitalize">{status}</KitBadge>;
 }
 
 function Delta({ current, previous }: { current: number; previous: number }) {
-  if (previous === 0 && current === 0) return <span className="text-[11px] text-accent/50">No change</span>;
-  if (previous === 0) return <span className="text-[11px] text-accent/50">New this period</span>;
+  if (previous === 0 && current === 0) return <span className="text-[12px] text-accent/60">No change</span>;
+  if (previous === 0) return <span className="text-[12px] text-accent/60">New this period</span>;
   const pct = ((current - previous) / previous) * 100;
   const up = pct >= 0;
   return (
-    <span className="inline-flex items-center gap-0.5 text-[11px] text-accent/70">
-      <span className={`material-symbols-outlined text-[14px] ${up ? "text-emerald-400" : "text-red-400"}`}>
+    <span className="inline-flex items-center gap-0.5 text-[12px] text-accent/70">
+      <span className={`material-symbols-outlined text-[14px] ${up ? "text-success" : "text-danger"}`}>
         {up ? "trending_up" : "trending_down"}
       </span>
-      <span className={`font-medium tabular-nums ${up ? "text-emerald-400" : "text-red-400"}`}>
+      <span className={`font-medium tabular-nums ${up ? "text-success" : "text-danger"}`}>
         {up ? "+" : ""}
         {pct.toFixed(1)}%
       </span>
@@ -116,19 +110,18 @@ function KpiCard({
   spark?: number[];
 }) {
   return (
-    <div className="bg-panel border border-line/30 rounded-lg p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <p className="text-[12px] font-medium text-accent/70">{label}</p>
-        <span className="w-7 h-7 rounded-md bg-fg/[0.04] border border-line/30 flex items-center justify-center">
-          <span className="material-symbols-outlined text-[16px] text-accent/70">{icon}</span>
+    <StatCard
+      label={label}
+      icon={icon}
+      value={
+        <span className="flex items-end justify-between gap-3">
+          <span className="min-w-0 truncate">{value}</span>
+          {spark && <Sparkline values={spark} />}
         </span>
-      </div>
-      <div className="flex items-end justify-between gap-3">
-        <p className="text-[24px] leading-none font-semibold text-fg tabular-nums tracking-tight">{value}</p>
-        {spark && <Sparkline values={spark} />}
-      </div>
-      <div className="pt-2 border-t border-line/20">{footer}</div>
-    </div>
+      }
+      hint={footer}
+      className="h-full"
+    />
   );
 }
 
@@ -149,8 +142,8 @@ function Card({
     <section className={`bg-panel border border-line/30 rounded-lg flex flex-col min-w-0 ${className}`}>
       <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line/20">
         <div className="min-w-0">
-          <h2 className="text-[13px] font-semibold text-fg">{title}</h2>
-          {subtitle && <p className="text-[11px] text-accent/60 mt-0.5">{subtitle}</p>}
+          <h2 className="ui-card-title">{title}</h2>
+          {subtitle && <p className="ui-helper mt-0.5">{subtitle}</p>}
         </div>
         {action}
       </header>
@@ -161,7 +154,7 @@ function Card({
 
 function ViewAll({ href }: { href: string }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-0.5 text-[12px] text-accent/70 hover:text-primary transition-colors flex-shrink-0">
+    <Link href={href} className="inline-flex items-center gap-0.5 ui-focus text-[13px] min-h-8 rounded text-accent/70 hover:text-primary transition-colors flex-shrink-0">
       View all
       <span className="material-symbols-outlined text-[16px]">chevron_right</span>
     </Link>
@@ -174,11 +167,11 @@ function RevenueTooltip({ active, payload }: any) {
   const p = payload[0].payload as { label: string; revenue: number; orders: number };
   return (
     <div className="bg-panel border border-line/50 rounded-md shadow-xl shadow-black/40 px-3 py-2 space-y-0.5">
-      <p className="text-[11px] text-accent/70">{p.label}</p>
-      <p className="text-[12px] text-fg tabular-nums">
+      <p className="text-[12px] text-accent/70">{p.label}</p>
+      <p className="text-[13px] text-fg tabular-nums">
         Revenue <span className="font-semibold">{peso(p.revenue)}</span>
       </p>
-      <p className="text-[12px] text-fg tabular-nums">
+      <p className="text-[13px] text-fg tabular-nums">
         Orders <span className="font-semibold">{p.orders}</span>
       </p>
     </div>
@@ -270,14 +263,14 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto space-y-4" aria-busy>
-        <div className="h-7 w-48 rounded bg-fg/[0.06] animate-pulse" />
+      <div className="space-y-4" aria-busy aria-label="Loading dashboard">
+        <Skeleton className="h-8 w-48" />
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-[132px] rounded-lg bg-panel border border-line/30 animate-pulse" />
+            <Skeleton key={i} className="h-[132px] w-full" />
           ))}
         </div>
-        <div className="h-[320px] rounded-lg bg-panel border border-line/30 animate-pulse" />
+        <Skeleton className="h-[320px] w-full" />
       </div>
     );
   }
@@ -305,28 +298,27 @@ export default function AdminDashboardPage() {
   const flowTotal = view.incoming + view.outgoing;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Page header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold text-fg tracking-tight">Dashboard</h1>
-          <p className="text-[13px] text-accent/60 mt-0.5">Sales, fulfilment and cash flow over the last {WINDOW} days.</p>
-        </div>
-        {stats && (
-          <dl className="flex items-center divide-x divide-line/30 rounded-lg border border-line/30 bg-panel text-[12px]">
-            {[
-              ["Lifetime revenue", peso(stats.totalRevenue)],
-              ["All orders", stats.totalOrders.toLocaleString()],
-              ["Active products", stats.activeProducts.toLocaleString()],
-            ].map(([k, v]) => (
-              <div key={k} className="px-3 py-1.5">
-                <dt className="text-[10px] uppercase tracking-wider font-medium text-accent/60">{k}</dt>
-                <dd className="text-fg font-semibold tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Dashboard"
+        description={`Sales, fulfilment and cash flow over the last ${WINDOW} days.`}
+        actions={
+          stats ? (
+            <dl className="flex flex-wrap items-center rounded-lg border border-line/30 bg-panel text-[13px]">
+              {[
+                ["Lifetime revenue", peso(stats.totalRevenue)],
+                ["All orders", stats.totalOrders.toLocaleString()],
+                ["Active products", stats.activeProducts.toLocaleString()],
+              ].map(([k, v]) => (
+                <div key={k} className="px-3 py-1.5">
+                  <dt className="text-[12px] text-accent/70">{k}</dt>
+                  <dd className="text-fg font-semibold tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : undefined
+        }
+      />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -355,8 +347,8 @@ export default function AdminDashboardPage() {
           icon="pending_actions"
           value={open.toLocaleString()}
           footer={
-            <Link href="/admin/orders" className="inline-flex items-center gap-1 text-[11px] text-accent/70 hover:text-primary transition-colors">
-              <span className="font-medium text-yellow-400 tabular-nums">{stats?.pendingOrders ?? 0}</span> pending review
+            <Link href="/admin/orders" className="ui-focus inline-flex min-h-8 items-center gap-1 rounded text-[13px] text-accent/70 hover:text-primary transition-colors">
+              <span className="font-medium text-warning tabular-nums">{stats?.pendingOrders ?? 0}</span> pending review
               <span className="material-symbols-outlined text-[14px]">chevron_right</span>
             </Link>
           }
@@ -383,14 +375,14 @@ export default function AdminDashboardPage() {
                 <CartesianGrid vertical={false} stroke="rgb(var(--c-line) / 0.25)" />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: "rgb(var(--c-accent) / 0.7)" }}
+                  tick={{ fontSize: 12, fill: "rgb(var(--c-accent) / 0.7)" }}
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
                   minTickGap={24}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "rgb(var(--c-accent) / 0.7)" }}
+                  tick={{ fontSize: 12, fill: "rgb(var(--c-accent) / 0.7)" }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={compactPeso}
@@ -413,14 +405,14 @@ export default function AdminDashboardPage() {
         <Card title="Order pipeline" subtitle="All orders by status" action={<ViewAll href="/admin/orders" />}>
           <ul className="px-4 py-3 space-y-2.5">
             {pipeline.map((p) => (
-              <li key={p.status} className="grid grid-cols-[112px_1fr_36px] items-center gap-3" title={`${p.status}: ${p.count}`}>
+              <li key={p.status} className="grid grid-cols-[148px_1fr_36px] items-center gap-3" title={`${p.status}: ${p.count}`}>
                 <span>
                   <StatusBadge status={p.status} />
                 </span>
                 <div className="h-1.5 rounded-full bg-fg/[0.06] overflow-hidden">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${(p.count / pipelineMax) * 100}%` }} />
                 </div>
-                <span className="text-[12px] text-fg tabular-nums text-right">{p.count.toLocaleString()}</span>
+                <span className="text-[13px] text-fg tabular-nums text-right">{p.count.toLocaleString()}</span>
               </li>
             ))}
           </ul>
@@ -431,12 +423,12 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <Card className="xl:col-span-2" title="Recent orders" action={<ViewAll href="/admin/orders" />}>
           {view.recent.length === 0 ? (
-            <p className="px-4 py-10 text-center text-[13px] text-accent/60">No orders yet.</p>
+            <EmptyState icon="receipt_long" title="No orders yet" className="m-4 border-0" />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[14px]">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-wider font-medium text-accent/60 border-b border-line/20">
+                  <tr className="text-left text-[12px] font-medium text-accent/70 border-b border-line/20">
                     <th className="px-4 py-2 font-medium">Order</th>
                     <th className="px-4 py-2 font-medium">Customer</th>
                     <th className="px-4 py-2 font-medium hidden md:table-cell">Date</th>
@@ -470,8 +462,8 @@ export default function AdminDashboardPage() {
           <Card title="Cash flow" subtitle="Ledger · this month" action={<ViewAll href="/admin/ledger" />}>
             <div className="px-4 py-3 space-y-3">
               <div className="flex items-baseline justify-between">
-                <span className="text-[12px] text-accent/70">Net</span>
-                <span className={`text-[20px] font-semibold tabular-nums tracking-tight ${net >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                <span className="text-[13px] text-accent/70">Net</span>
+                <span className={`text-[20px] font-semibold tabular-nums tracking-tight ${net >= 0 ? "text-success" : "text-danger"}`}>
                   {net < 0 ? "−" : ""}
                   {peso(Math.abs(net))}
                 </span>
@@ -479,22 +471,22 @@ export default function AdminDashboardPage() {
               <div className="flex h-2 rounded-full overflow-hidden bg-fg/[0.06] gap-[2px]" aria-hidden>
                 {flowTotal > 0 && (
                   <>
-                    <div className="bg-emerald-500 rounded-l-full" style={{ width: `${(view.incoming / flowTotal) * 100}%` }} />
-                    <div className="bg-red-500 rounded-r-full" style={{ width: `${(view.outgoing / flowTotal) * 100}%` }} />
+                    <div className="bg-success rounded-l-full" style={{ width: `${(view.incoming / flowTotal) * 100}%` }} />
+                    <div className="bg-danger rounded-r-full" style={{ width: `${(view.outgoing / flowTotal) * 100}%` }} />
                   </>
                 )}
               </div>
-              <dl className="grid grid-cols-2 gap-3 text-[12px]">
+              <dl className="grid grid-cols-2 gap-3 text-[13px]">
                 <div>
                   <dt className="flex items-center gap-1.5 text-accent/70">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="w-2 h-2 rounded-full bg-success" aria-hidden />
                     Incoming
                   </dt>
                   <dd className="text-fg font-medium tabular-nums mt-0.5">{peso(view.incoming)}</dd>
                 </div>
                 <div>
                   <dt className="flex items-center gap-1.5 text-accent/70">
-                    <span className="w-2 h-2 rounded-full bg-red-500" />
+                    <span className="w-2 h-2 rounded-full bg-danger" aria-hidden />
                     Outgoing
                   </dt>
                   <dd className="text-fg font-medium tabular-nums mt-0.5">{peso(view.outgoing)}</dd>
@@ -505,21 +497,21 @@ export default function AdminDashboardPage() {
 
           <Card title="Low stock" subtitle="Active products with 5 or fewer left" action={<ViewAll href="/admin/products" />}>
             {view.lowStock.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[13px] text-accent/60">Nothing low on stock.</p>
+              <p className="px-4 py-6 text-center text-[14px] text-accent/60">Nothing low on stock.</p>
             ) : (
               <ul className="divide-y divide-line/15">
                 {view.lowStock.map((p) => (
                   <li key={p.id}>
                     <Link
                       href={`/admin/products/${p.id}`}
-                      className="flex items-center justify-between gap-3 px-4 py-2 hover:bg-fg/[0.03] transition-colors"
+                      className="ui-focus flex min-h-11 items-center justify-between gap-3 px-4 py-2 hover:bg-fg/[0.03] transition-colors"
                     >
-                      <span className="text-[13px] text-fg truncate">{p.name}</span>
+                      <span className="text-[14px] text-fg truncate">{p.name}</span>
                       <span
-                        className={`text-[11px] font-medium tabular-nums px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                        className={`text-[12px] font-medium tabular-nums px-1.5 py-0.5 rounded border flex-shrink-0 ${
                           p.stock === 0
-                            ? "text-red-400 border-red-400/30 bg-red-400/10"
-                            : "text-yellow-400 border-yellow-400/30 bg-yellow-400/10"
+                            ? "text-danger border-danger/30 bg-danger/10"
+                            : "text-warning border-warning/30 bg-warning/10"
                         }`}
                       >
                         {p.stock === 0 ? "Out" : `${p.stock} left`}

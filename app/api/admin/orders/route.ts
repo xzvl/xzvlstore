@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { adjustStock, DEDUCTING_STATUSES } from "@/lib/stock";
 import { attachItemImages } from "@/lib/orders";
+import { filterTaxableOrders } from "@/lib/taxable-only";
 
 // Explicit, in addition to reading req.url below, so this never gets cached
 // at the edge regardless of how Next.js's automatic static analysis reads it.
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const enriched = await attachItemImages(data ?? []);
+  const enriched = await attachItemImages(await filterTaxableOrders(data ?? []));
   return NextResponse.json(enriched, { headers: { "Cache-Control": "no-store" } });
 }
 

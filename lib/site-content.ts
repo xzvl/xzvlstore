@@ -429,10 +429,13 @@ export type MaintenanceContent = {
   image: string;
   /** Show the footer's social links under the message. */
   showSocialLinks: boolean;
+  /** Hide every non-taxable product from the admin and the storefront (display only; data is untouched). */
+  taxableOnly: boolean;
 };
 
 export const DEFAULT_MAINTENANCE: MaintenanceContent = {
   enabled: false,
+  taxableOnly: false,
   tag: "// System Maintenance",
   title: "We'll Be Right Back",
   message: "xzvl.store is currently undergoing scheduled maintenance. Please check back soon.",
@@ -445,6 +448,7 @@ function normalizeMaintenance(raw: unknown): MaintenanceContent {
   const image = str(o.image, "").trim();
   return {
     enabled: o.enabled === true,
+    taxableOnly: o.taxableOnly === true,
     tag: str(o.tag, DEFAULT_MAINTENANCE.tag),
     title: str(o.title, DEFAULT_MAINTENANCE.title),
     message: str(o.message, DEFAULT_MAINTENANCE.message),

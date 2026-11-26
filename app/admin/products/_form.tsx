@@ -1,21 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import Image from "next/image";
 import type { DbProduct, Taxonomy } from "@/lib/supabase";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import MediaLibraryModal from "@/components/admin/MediaLibraryModal";
 import { POUCH_LABEL, POUCH_SIZES, type PouchSize } from "@/lib/shipping";
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  FormField,
+  FormGrid,
+  Input,
+  PageHeader,
+  Select,
+  StickyActionBar,
+  Switch,
+  cx,
+  useToast,
+} from "@/components/admin/ui";
 import { SkeletonRows } from "@/components/Skeleton";
 
 const RichTextEditor = dynamic(() => import("@/components/RichTextEditor"), { ssr: false });
-
-const INPUT = "w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 focus:ring-2 focus:ring-primary/20";
-const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
-const SELECT = "w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors focus:ring-2 focus:ring-primary/20";
 
 // ─── Image uploader ───────────────────────────────────────────────────────────
 
@@ -33,19 +43,22 @@ export function ImageUploader({
   const [showPicker, setShowPicker] = useState(false);
 
   return (
-    <div>
-      <p className="tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium">
-        {label}
-      </p>
-      <div
-        className={`relative w-full rounded-md ${aspectClass} bg-deep border border-dashed border-line/50 overflow-hidden flex items-center justify-center cursor-pointer hover:border-primary transition-colors group`}
+    <div className="min-w-0">
+      <p className="ui-label mb-1.5">{label}</p>
+      <button
+        type="button"
         onClick={() => setShowPicker(true)}
+        aria-label={value ? `Replace ${label}` : `Upload ${label}`}
+        className={cx(
+          "ui-focus group relative flex w-full items-center justify-center overflow-hidden rounded-md border border-dashed border-line/60 bg-deep transition-colors hover:border-primary",
+          aspectClass
+        )}
       >
         {value ? (
           <>
             <Image
               src={sizedImageUrl(value, "medium") ?? value}
-              alt={label}
+              alt=""
               fill
               sizes="200px"
               className="object-cover"
@@ -53,28 +66,22 @@ export function ImageUploader({
                 if (e.currentTarget.src !== value) e.currentTarget.src = value;
               }}
             />
-            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-              <span className="material-symbols-outlined text-white text-[20px]">upload</span>
-              <span className="tabular-nums text-white text-[11px] font-medium">
-                Replace
-              </span>
-            </div>
+            <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/60 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden>upload</span>
+              Replace
+            </span>
           </>
         ) : (
-          <div className="flex flex-col items-center gap-1 text-accent/50">
-            <span className="material-symbols-outlined text-[24px]">upload</span>
-            <span className="tabular-nums text-[10px] uppercase tracking-wider font-medium">Upload</span>
-          </div>
+          <span className="flex flex-col items-center gap-1 text-[13px] text-accent/70">
+            <span className="material-symbols-outlined text-[24px]" aria-hidden>upload</span>
+            Upload
+          </span>
         )}
-      </div>
+      </button>
       {value && (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onChange(""); }}
-          className="mt-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors"
-        >
+        <Button variant="ghost" size="sm" className="mt-1 -ml-3" onClick={() => onChange("")}>
           Remove
-        </button>
+        </Button>
       )}
 
       {showPicker && (
@@ -115,10 +122,8 @@ function GalleryUploader({
 
   return (
     <div>
-      <p className="tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium">
-        Gallery Images
-      </p>
-      <div className="flex flex-wrap gap-2">
+      <p className="ui-label mb-1.5">Gallery images</p>
+      <div className="flex flex-wrap gap-3">
         {values.map((url, i) => (
           <div
             key={url + i}
@@ -134,16 +139,18 @@ function GalleryUploader({
             }}
             onDragEnd={() => { setDragIndex(null); setOverIndex(null); }}
             title="Drag to reorder"
-            className={`relative w-16 h-16 bg-deep border overflow-hidden group cursor-move transition-colors rounded-md ${
-              overIndex === i && dragIndex !== null && dragIndex !== i ? "border-primary" : "border-line/40"
-            } ${dragIndex === i ? "opacity-40" : ""}`}
+            className={cx(
+              "relative h-20 w-20 cursor-move overflow-hidden rounded-md border bg-deep transition-colors",
+              overIndex === i && dragIndex !== null && dragIndex !== i ? "border-primary" : "border-line/40",
+              dragIndex === i && "opacity-40"
+            )}
           >
             <Image
               src={sizedImageUrl(url, "thumbnail") ?? url}
-              alt=""
+              alt={`Gallery image ${i + 1}`}
               fill
-              sizes="64px"
-              className="object-cover pointer-events-none"
+              sizes="80px"
+              className="pointer-events-none object-cover"
               draggable={false}
               onError={(e) => {
                 if (e.currentTarget.src !== url) e.currentTarget.src = url;
@@ -152,9 +159,11 @@ function GalleryUploader({
             <button
               type="button"
               onClick={() => remove(i)}
-              className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+              aria-label={`Remove gallery image ${i + 1}`}
+              title="Remove"
+              className="ui-focus absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-danger"
             >
-              <span className="material-symbols-outlined text-primary text-[16px]">close</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden>close</span>
             </button>
           </div>
         ))}
@@ -162,11 +171,14 @@ function GalleryUploader({
         <button
           type="button"
           onClick={() => setShowPicker(true)}
-          className="w-16 h-16 flex flex-col items-center justify-center bg-deep border border-dashed border-line/50 hover:border-primary text-accent/50 hover:text-primary transition-colors rounded-md"
+          aria-label="Add gallery images"
+          title="Add gallery images"
+          className="ui-focus flex h-20 w-20 items-center justify-center rounded-md border border-dashed border-line/60 bg-deep text-accent/70 transition-colors hover:border-primary hover:text-primary"
         >
-          <span className="material-symbols-outlined text-[20px]">add</span>
+          <span className="material-symbols-outlined text-[24px]" aria-hidden>add</span>
         </button>
       </div>
+      {values.length > 1 && <p className="ui-helper mt-1.5">Drag images to change their order.</p>}
 
       {showPicker && (
         <MediaLibraryModal
@@ -182,45 +194,26 @@ function GalleryUploader({
   );
 }
 
-// ─── Toggle pill ──────────────────────────────────────────────────────────────
+// ─── Toggle row ───────────────────────────────────────────────────────────────
 
-export function TogglePill({
+/** A labelled on/off row (label + helper text + switch) shared by the product and bundle forms. */
+export function ToggleRow({
   active,
   onClick,
   title,
   subtitle,
-  activeClass,
-  switchClass = "bg-orange-400",
   disabled = false,
 }: {
   active: boolean;
   onClick: () => void;
   title: string;
   subtitle: string;
-  activeClass: string;
-  switchClass?: string;
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`w-full flex items-center justify-between px-4 py-3 border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-        active ? activeClass : `border-line/50 bg-fg/[0.05] ${disabled ? "" : "hover:border-accent/30"}`
-      }`}
-    >
-      <div>
-        <p className="tabular-nums text-[11px] text-left text-fg font-medium">{title}</p>
-        <p className="tabular-nums text-[10px] text-accent/60 text-left mt-0.5">{subtitle}</p>
-      </div>
-      <div className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${active ? switchClass : "bg-line/40"}`}>
-        <span
-          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-white transition-transform"
-          style={{ transform: `translateX(${active ? "0.125rem" : "-1.125rem"})` }}
-        />
-      </div>
-    </button>
+    <div className="rounded-md border border-line/40 bg-fg/[0.03] px-3 py-3">
+      <Switch checked={active} onChange={() => onClick()} label={title} description={subtitle} disabled={disabled} />
+    </div>
   );
 }
 
@@ -242,6 +235,8 @@ type FormState = {
   sku: string;
   price: string;
   sale_price: string;
+  sale_start: string;
+  sale_end: string;
   cost: string;
   stock: string;
   brand_id: string;
@@ -277,6 +272,8 @@ const EMPTY_FORM: FormState = {
   sku: "",
   price: "",
   sale_price: "",
+  sale_start: "",
+  sale_end: "",
   cost: "",
   stock: "0",
   brand_id: "",
@@ -313,6 +310,8 @@ function productToForm(p: DbProduct): FormState {
     sku: p.sku ?? "",
     price: String(p.price),
     sale_price: p.sale_price ? String(p.sale_price) : "",
+    sale_start: p.sale_start ? p.sale_start.slice(0, 10) : "",
+    sale_end: p.sale_end ? p.sale_end.slice(0, 10) : "",
     cost: String(p.cost),
     stock: String(p.stock),
     brand_id: p.brand_id ?? "",
@@ -342,15 +341,56 @@ function productToForm(p: DbProduct): FormState {
   };
 }
 
+type FieldErrors = Partial<Record<"name" | "sale_end" | "pouch_upgrade_large_qty" | "down_payment_price", string>>;
+
+/** A labelled rich-text editor (the editor itself has no single focusable input to label). */
+function EditorField({ label, value, onChange }: { label: string; value: string; onChange: (html: string) => void }) {
+  return (
+    <div role="group" aria-label={label} className="min-w-0">
+      <p className="ui-label mb-1.5">{label}</p>
+      <RichTextEditor value={value} onChange={onChange} />
+    </div>
+  );
+}
+
+/** Pill-style multi-select option (categories / tags / pouch size). */
+function Chip({ selected, onClick, children, tone = "primary" }: { selected: boolean; onClick: () => void; children: React.ReactNode; tone?: "primary" | "info" }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cx(
+        "ui-focus inline-flex min-h-10 items-center gap-1 rounded-md border px-3 text-[13px] transition-colors sm:min-h-9",
+        selected
+          ? tone === "info"
+            ? "border-info/60 bg-info/10 text-info"
+            : "border-primary bg-primary/10 text-primary"
+          : "border-line/50 text-accent hover:border-accent/40 hover:text-fg"
+      )}
+    >
+      {selected && <span className="material-symbols-outlined text-[16px]" aria-hidden>check</span>}
+      {children}
+    </button>
+  );
+}
+
 export default function ProductForm({ productId }: { productId?: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [brands, setBrands] = useState<Taxonomy[]>([]);
   const [categories, setCategories] = useState<Taxonomy[]>([]);
   const [tags, setTags] = useState<Taxonomy[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(!!productId);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const alertRef = useRef<HTMLDivElement>(null);
+  // Snapshot of the form as loaded, used to tell whether there are unsaved edits.
+  const initialRef = useRef<string>(JSON.stringify(EMPTY_FORM));
 
   useEffect(() => {
     fetch("/api/admin/taxonomy")
@@ -366,11 +406,19 @@ export default function ProductForm({ productId }: { productId?: string }) {
       fetch(`/api/admin/products/${productId}`)
         .then((r) => r.json())
         .then((p: DbProduct) => {
-          setForm(productToForm(p));
+          const f = productToForm(p);
+          initialRef.current = JSON.stringify(f);
+          setForm(f);
+          setLoading(false);
+        })
+        .catch(() => {
+          setLoadError("Couldn't load this product.");
           setLoading(false);
         });
     }
   }, [productId]);
+
+  const dirty = !saved && JSON.stringify(form) !== initialRef.current;
 
   const set$ = (key: keyof FormState, value: string | string[] | boolean) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -387,20 +435,32 @@ export default function ProductForm({ productId }: { productId?: string }) {
     (form.sale_price ? Number(form.sale_price) : Number(form.price || 0)) -
     Number(form.cost || 0);
 
+  const fail = (message: string, fields: FieldErrors = {}) => {
+    setError(message);
+    setFieldErrors(fields);
+    requestAnimationFrame(() => alertRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  };
+
   const save = async () => {
-    if (!form.name.trim()) { setError("Product name is required."); return; }
+    if (!form.name.trim()) { fail("Product name is required.", { name: "Enter a product name." }); return; }
+    if (form.sale_start && form.sale_end && form.sale_end < form.sale_start) {
+      fail("Sale end date must be on or after the sale start date.", { sale_end: "Must be on or after the start date." });
+      return;
+    }
     const mediumAt = Number(form.pouch_upgrade_medium_qty) || 0;
     const largeAt = Number(form.pouch_upgrade_large_qty) || 0;
     if (form.pouch_size === "small" && mediumAt && largeAt && largeAt <= mediumAt) {
-      setError("The quantity for a large pouch must be more than the quantity for a medium pouch.");
+      const m = "The quantity for a large pouch must be more than the quantity for a medium pouch.";
+      fail(m, { pouch_upgrade_large_qty: "Must be more than the medium pouch quantity." });
       return;
     }
     if (form.pre_order && form.down_payment_required && !(Number(form.down_payment_price) > 0)) {
-      setError("Enter a down payment price greater than 0, or turn off Required Down Payment.");
+      fail("Enter a down payment price greater than 0, or turn off Required Down Payment.", { down_payment_price: "Enter an amount greater than 0." });
       return;
     }
     setSaving(true);
     setError("");
+    setFieldErrors({});
     try {
       const url = productId ? `/api/admin/products/${productId}` : "/api/admin/products";
       const res = await fetch(url, {
@@ -410,6 +470,8 @@ export default function ProductForm({ productId }: { productId?: string }) {
           ...form,
           price: Number(form.price || 0),
           sale_price: form.sale_price ? Number(form.sale_price) : null,
+          sale_start: form.sale_price && form.sale_start ? form.sale_start : null,
+          sale_end: form.sale_price && form.sale_end ? form.sale_end : null,
           cost: Number(form.cost || 0),
           stock: Number(form.stock || 0),
           max_purchase_limit: form.max_purchase_enabled ? (Number(form.max_purchase_limit) || null) : null,
@@ -424,66 +486,65 @@ export default function ProductForm({ productId }: { productId?: string }) {
         const d = await res.json();
         throw new Error(d.error || "Failed to save.");
       }
+      setSaved(true);
+      toast.success(productId ? "Product saved" : "Product created");
       router.push("/admin/products");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      fail(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setSaving(false);
     }
   };
 
   if (loading) {
+    return <SkeletonRows />;
+  }
+
+  if (loadError) {
     return (
-      <SkeletonRows />
+      <>
+        <PageHeader title="Edit product" back={{ href: "/admin/products", label: "Back to products" }} />
+        <Alert tone="danger">{loadError}</Alert>
+      </>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <Link href="/admin/products" className="inline-flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors mb-3">
-            <span className="material-symbols-outlined text-[13px]">arrow_back</span>
-            Back to Products
-          </Link>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">
-            {productId ? "Edit Product" : "Add Product"}
-          </h1>
-        </div>
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-1.5 bg-primary border border-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-colors disabled:opacity-50 flex-shrink-0 mt-8 font-medium shadow-sm"
-        >
-          {saving
-            ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            : <span className="material-symbols-outlined text-[14px]">save</span>
-          }
-          {saving ? "Saving…" : "Save Product"}
-        </button>
-      </div>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        title={productId ? "Edit product" : "Add product"}
+        back={{ href: "/admin/products", label: "Back to products" }}
+      />
 
-      {/* ── Images ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Images</p>
-        <div className="grid grid-cols-3 gap-4">
-          <ImageUploader value={form.main_image} onChange={(url) => set$("main_image", url)} label="Main Image" aspectClass="aspect-square" />
-          <ImageUploader value={form.social_image} onChange={(url) => set$("social_image", url)} label="Social Media" aspectClass="aspect-square" />
-          <div className="col-span-3">
-            <GalleryUploader values={form.gallery_images} onChange={(urls) => set$("gallery_images", urls)} />
+      <div className="space-y-5">
+        {error && (
+          <div ref={alertRef}>
+            <Alert tone="danger" title="Couldn't save the product">{error}</Alert>
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* ── Details ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Details</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className={LABEL}>Product Name <span className="text-red-400">*</span></label>
-            <input
+        {/* ── Images ── */}
+        <Card>
+          <CardHeader title="Images" />
+          <div className="grid grid-cols-2 gap-4">
+            <ImageUploader value={form.main_image} onChange={(url) => set$("main_image", url)} label="Main image" aspectClass="aspect-square" />
+            <ImageUploader value={form.social_image} onChange={(url) => set$("social_image", url)} label="Social media image" aspectClass="aspect-square" />
+            <div className="col-span-2">
+              <GalleryUploader values={form.gallery_images} onChange={(urls) => set$("gallery_images", urls)} />
+            </div>
+          </div>
+        </Card>
+
+        {/* ── Details ── */}
+        <Card>
+          <CardHeader title="Details" />
+          <FormGrid>
+            <Input
+              wrapperClassName="sm:col-span-2"
+              label="Product name"
+              required
               value={form.name}
+              error={fieldErrors.name}
               onChange={(e) => {
                 const newName = e.target.value;
                 setForm((prev) => ({
@@ -493,124 +554,118 @@ export default function ProductForm({ productId }: { productId?: string }) {
                 }));
               }}
               placeholder="e.g. CX-13 Bahamut Blitz"
-              className={INPUT}
             />
-          </div>
-          <div className="md:col-span-2">
-            <label className={LABEL}>Slug</label>
-            <input value={form.slug} onChange={(e) => set$("slug", e.target.value)} placeholder="cx-13-bahamut-blitz" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>SKU</label>
-            <input value={form.sku} onChange={(e) => set$("sku", e.target.value)} placeholder="e.g. CX13-BK1" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Brand</label>
+            <Input
+              wrapperClassName="sm:col-span-2"
+              label="Slug"
+              helper="Used in the product's web address."
+              value={form.slug}
+              onChange={(e) => set$("slug", e.target.value)}
+              placeholder="cx-13-bahamut-blitz"
+            />
+            <Input label="SKU" value={form.sku} onChange={(e) => set$("sku", e.target.value)} placeholder="e.g. CX13-BK1" />
             {brands.length === 0 ? (
-              <p className="tabular-nums text-[11px] text-accent/50 italic">No brands yet — add in Taxonomy.</p>
+              <div>
+                <p className="ui-label mb-1.5">Brand</p>
+                <p className="ui-helper">No brands yet. Add some in Taxonomy.</p>
+              </div>
             ) : (
-              <select value={form.brand_id} onChange={(e) => set$("brand_id", e.target.value)} className={SELECT}>
-                <option value="">— No brand —</option>
+              <Select label="Brand" value={form.brand_id} onChange={(e) => set$("brand_id", e.target.value)}>
+                <option value="">No brand</option>
                 {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+              </Select>
             )}
-          </div>
-        </div>
-      </div>
+          </FormGrid>
+        </Card>
 
-      {/* ── Description ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Description</p>
-        <RichTextEditor value={form.description} onChange={(html) => set$("description", html)} />
-      </div>
+        {/* ── Description ── */}
+        <Card>
+          <CardHeader title="Description" />
+          <RichTextEditor value={form.description} onChange={(html) => set$("description", html)} />
+        </Card>
 
-      {/* ── Taxonomy ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Taxonomy</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className={LABEL}>Categories</label>
-            {categories.length === 0 ? (
-              <p className="tabular-nums text-[11px] text-accent/50 italic">No categories yet — add them in Taxonomy.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {categories.map((c) => {
-                  const selected = form.category_ids.includes(c.id);
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => toggleInArray("category_ids", c.id)}
-                      className={`px-3 py-1.5 tabular-nums text-[11px] tracking-wide border transition-colors text-left ${
-                        selected ? "border-primary bg-primary/10 text-primary" : "border-line/50 text-accent/70 hover:border-accent/40 hover:text-fg"
-                      }`}
-                    >
-                      {selected && <span className="material-symbols-outlined text-[11px] mr-1 align-middle">check</span>}
+        {/* ── Taxonomy ── */}
+        <Card>
+          <CardHeader title="Taxonomy" />
+          <FormGrid>
+            <div role="group" aria-labelledby="pf-cats">
+              <p id="pf-cats" className="ui-label mb-1.5">Categories</p>
+              {categories.length === 0 ? (
+                <p className="ui-helper">No categories yet. Add them in Taxonomy.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((c) => (
+                    <Chip key={c.id} selected={form.category_ids.includes(c.id)} onClick={() => toggleInArray("category_ids", c.id)}>
                       {c.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div>
-            <label className={LABEL}>Tags</label>
-            {tags.length === 0 ? (
-              <p className="tabular-nums text-[11px] text-accent/50 italic">No tags yet — add them in Taxonomy.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {tags.map((t) => {
-                  const selected = form.tag_ids.includes(t.id);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => toggleInArray("tag_ids", t.id)}
-                      className={`px-3 py-1.5 tabular-nums text-[11px] tracking-wide border transition-colors text-left ${
-                        selected ? "border-orange-400/60 bg-orange-400/10 text-orange-400" : "border-line/50 text-accent/70 hover:border-accent/40 hover:text-fg"
-                      }`}
-                    >
-                      {selected && <span className="material-symbols-outlined text-[11px] mr-1 align-middle">check</span>}
+                    </Chip>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div role="group" aria-labelledby="pf-tags">
+              <p id="pf-tags" className="ui-label mb-1.5">Tags</p>
+              {tags.length === 0 ? (
+                <p className="ui-helper">No tags yet. Add them in Taxonomy.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {tags.map((t) => (
+                    <Chip key={t.id} tone="info" selected={form.tag_ids.includes(t.id)} onClick={() => toggleInArray("tag_ids", t.id)}>
                       {t.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+                    </Chip>
+                  ))}
+                </div>
+              )}
+            </div>
+          </FormGrid>
+        </Card>
 
-      {/* ── Pricing ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Pricing</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            { key: "price", label: "Regular Price (₱)" },
-            { key: "sale_price", label: "Sale Price (₱)", placeholder: "Leave blank if no sale" },
-            { key: "cost", label: "Cost (₱)" },
-          ].map(({ key, label, placeholder }) => (
-            <div key={key}>
-              <label className={LABEL}>{label}</label>
-              <input
-                type="number"
-                min="0"
-                value={form[key as keyof FormState] as string}
-                onChange={(e) => set$(key as keyof FormState, e.target.value)}
-                placeholder={placeholder ?? "0"}
-                className={INPUT}
-              />
-            </div>
-          ))}
-          <div>
-            <label className={LABEL}>Profit</label>
-            <div className={`px-4 py-2.5 border tabular-nums text-[13px] font-bold ${formProfit >= 0 ? "border-green-400/30 bg-green-400/5 text-green-400" : "border-primary/30 bg-primary/5 text-primary"}`}>
-              ₱{formProfit.toLocaleString()}
-              {form.sale_price && <span className="font-normal text-[10px] ml-2 opacity-60">(on sale price)</span>}
-            </div>
-          </div>
-          <div className="md:col-span-2">
-            <TogglePill
+        {/* ── Pricing ── */}
+        <Card>
+          <CardHeader title="Pricing" />
+          <FormGrid>
+            <Input label="Regular price (₱)" type="number" min="0" value={form.price} onChange={(e) => set$("price", e.target.value)} placeholder="0" />
+            <Input label="Sale price (₱)" type="number" min="0" value={form.sale_price} onChange={(e) => set$("sale_price", e.target.value)} placeholder="Leave blank if no sale" />
+            <Input label="Cost (₱)" type="number" min="0" value={form.cost} onChange={(e) => set$("cost", e.target.value)} placeholder="0" />
+            <FormField label="Profit">
+              {({ id }) => (
+                <output
+                  id={id}
+                  className={cx(
+                    "flex h-11 items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold tabular-nums sm:h-9",
+                    formProfit >= 0 ? "border-success/30 bg-success/10 text-success" : "border-danger/30 bg-danger/10 text-danger"
+                  )}
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden>{formProfit >= 0 ? "trending_up" : "trending_down"}</span>
+                  ₱{formProfit.toLocaleString()}
+                  {form.sale_price && <span className="ml-1 text-[12px] font-normal opacity-80">(on sale price)</span>}
+                </output>
+              )}
+            </FormField>
+            {form.sale_price && (
+              <>
+                <Input
+                  label="Sale start date"
+                  type="date"
+                  value={form.sale_start}
+                  onChange={(e) => set$("sale_start", e.target.value)}
+                />
+                <Input
+                  label="Sale end date"
+                  type="date"
+                  value={form.sale_end}
+                  min={form.sale_start || undefined}
+                  error={fieldErrors.sale_end}
+                  onChange={(e) => set$("sale_end", e.target.value)}
+                />
+                <p className="ui-helper sm:col-span-2 -mt-2">
+                  The sale price is shown on the store only between these dates (inclusive). Leave both blank for an always-on sale.
+                </p>
+              </>
+            )}
+          </FormGrid>
+
+          <div className="mt-5 space-y-3">
+            <ToggleRow
               active={form.new_arrival}
               onClick={() =>
                 setForm((prev) => ({
@@ -621,262 +676,178 @@ export default function ProductForm({ productId }: { productId?: string }) {
                     : prev.new_arrival_until,
                 }))
               }
-              title="New Arrival"
+              title="New arrival"
               subtitle="Feature this product as a new arrival until the schedule below"
-              activeClass="border-green-400/50 bg-green-400/10"
-              switchClass="bg-green-400"
             />
-          </div>
-
-          {form.new_arrival && (
-            <div className="md:col-span-2">
-              <label className={LABEL}>Auto-disable On</label>
-              <input
-                type="date"
-                value={form.new_arrival_until}
-                onChange={(e) => set$("new_arrival_until", e.target.value)}
-                className={INPUT}
-              />
-            </div>
-          )}
-
-          <div className="md:col-span-2">
-            <TogglePill
+            {form.new_arrival && (
+              <Input label="Auto-disable on" type="date" value={form.new_arrival_until} onChange={(e) => set$("new_arrival_until", e.target.value)} />
+            )}
+            <ToggleRow
               active={form.bundle_only}
               onClick={() => set$("bundle_only", !form.bundle_only)}
-              title="Bundle Product Only"
-              subtitle="Can't be added to the cart on its own — only available through a bundle"
-              activeClass="border-violet-400/50 bg-violet-400/10"
-              switchClass="bg-violet-400"
+              title="Bundle product only"
+              subtitle="Can't be added to the cart on its own. Only available through a bundle."
             />
-          </div>
-
-          <div className="md:col-span-2">
-            <TogglePill
+            <ToggleRow
               active={form.taxable}
               onClick={() => set$("taxable", !form.taxable)}
               title="Taxable"
               subtitle="Apply tax to this product's price"
-              activeClass="border-primary/50 bg-primary/10"
             />
-          </div>
-
-          <div className="md:col-span-2">
-            <TogglePill
+            <ToggleRow
               active={form.include_in_totals}
               onClick={() => set$("include_in_totals", !form.include_in_totals)}
-              title="Include in Totals"
-              subtitle="Count this product's stock value and profit in the Est. Total / Total Profit above"
-              activeClass="border-green-400/50 bg-green-400/10"
-              switchClass="bg-green-400"
+              title="Include in totals"
+              subtitle="Count this product's stock value and profit in the Est. Total / Total Profit on the products list"
             />
           </div>
-        </div>
-      </div>
+        </Card>
 
-      {/* ── Shipping ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-1 text-[13px] font-semibold text-fg">Shipping</p>
-        <p className="tabular-nums text-[11px] text-accent/60 mb-3">
-          Used for the J&amp;T Express rate at checkout. An order ships in the largest pouch any of its products needs.
-          Without a pouch size the rate is by weight.
-        </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className={LABEL}>Pouch Size</label>
-            <div className="flex flex-wrap gap-2">
-              {(["", ...POUCH_SIZES] as const).map((size) => (
-                <button
-                  key={size || "none"}
-                  type="button"
-                  onClick={() => set$("pouch_size", size)}
-                  className={`px-4 py-2 tabular-nums text-[11px] border transition-colors ${
-                    form.pouch_size === size
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-line/50 text-accent/70 hover:border-accent/40 hover:text-fg"
-                  }`}
-                >
-                  {size ? POUCH_LABEL[size] : "None"}
-                </button>
-              ))}
+        {/* ── Shipping ── */}
+        <Card>
+          <CardHeader
+            title="Shipping"
+            description="Used for the J&T Express rate at checkout. An order ships in the largest pouch any of its products needs. Without a pouch size the rate is by weight."
+          />
+          <FormGrid>
+            <div className="sm:col-span-2" role="group" aria-labelledby="pf-pouch">
+              <p id="pf-pouch" className="ui-label mb-1.5">Pouch size</p>
+              <div className="flex flex-wrap gap-2">
+                {(["", ...POUCH_SIZES] as const).map((size) => (
+                  <Chip key={size || "none"} selected={form.pouch_size === size} onClick={() => set$("pouch_size", size)}>
+                    {size ? POUCH_LABEL[size] : "None"}
+                  </Chip>
+                ))}
+              </div>
             </div>
-          </div>
-          {form.pouch_size === "small" && (
-            <div>
-              <label className={LABEL}>Quantity to upgrade to medium pouch</label>
-              <input
+            {form.pouch_size === "small" && (
+              <Input
+                label="Quantity to upgrade to medium pouch"
                 type="number"
                 min="2"
                 value={form.pouch_upgrade_medium_qty}
                 onChange={(e) => set$("pouch_upgrade_medium_qty", e.target.value)}
-                placeholder="e.g. 3 — leave blank to never upgrade"
-                className={INPUT}
+                placeholder="e.g. 3"
+                helper="Leave blank to never upgrade."
               />
-            </div>
-          )}
-          {(form.pouch_size === "small" || form.pouch_size === "medium") && (
-            <div>
-              <label className={LABEL}>Quantity to upgrade to large pouch</label>
-              <input
+            )}
+            {(form.pouch_size === "small" || form.pouch_size === "medium") && (
+              <Input
+                label="Quantity to upgrade to large pouch"
                 type="number"
                 min="2"
                 value={form.pouch_upgrade_large_qty}
                 onChange={(e) => set$("pouch_upgrade_large_qty", e.target.value)}
-                placeholder="e.g. 6 — leave blank to never upgrade"
-                className={INPUT}
+                placeholder="e.g. 6"
+                helper="Leave blank to never upgrade."
+                error={fieldErrors.pouch_upgrade_large_qty}
               />
-            </div>
-          )}
-          <div>
-            <label className={LABEL}>Weight (kg per unit)</label>
-            <input
+            )}
+            <Input
+              label="Weight (kg per unit)"
               type="number"
               min="0"
               step="0.01"
               value={form.weight}
               onChange={(e) => set$("weight", e.target.value)}
               placeholder="e.g. 0.25"
-              className={INPUT}
             />
-          </div>
-        </div>
-      </div>
+          </FormGrid>
+        </Card>
 
-      {/* ── Inventory ── */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <p className="tabular-nums mb-3 text-[13px] font-semibold text-fg">Inventory</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className={LABEL}>Stock</label>
-            <input type="number" min="0" value={form.stock} onChange={(e) => set$("stock", e.target.value)} placeholder="0" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Status</label>
-            <select value={form.status} onChange={(e) => set$("status", e.target.value)} className={SELECT}>
+        {/* ── Inventory ── */}
+        <Card>
+          <CardHeader title="Inventory" />
+          <FormGrid>
+            <Input label="Stock" type="number" min="0" value={form.stock} onChange={(e) => set$("stock", e.target.value)} placeholder="0" />
+            <Select label="Status" value={form.status} onChange={(e) => set$("status", e.target.value)}>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-            </select>
-          </div>
+            </Select>
+          </FormGrid>
 
-          <div className="md:col-span-2">
-            <TogglePill
+          <div className="mt-5 space-y-3">
+            <ToggleRow
               active={form.pre_order}
               onClick={() => set$("pre_order", !form.pre_order)}
-              title="Pre-Order"
+              title="Pre-order"
               subtitle={
                 form.sneak_peek && !form.pre_order
                   ? "Turn off Sneak Peek first to enable Pre-Order"
                   : "Allow customers to place pre-orders for this product"
               }
-              activeClass="border-orange-400/50 bg-orange-400/10"
               disabled={form.sneak_peek && !form.pre_order}
             />
-          </div>
 
-          {form.pre_order && (
-            <div className="md:col-span-2">
-              <label className="block tabular-nums text-[10px] uppercase text-orange-400/70 mb-1.5 tracking-wider font-medium">Pre-Order Note</label>
-              <RichTextEditor value={form.pre_order_note} onChange={(html) => set$("pre_order_note", html)} />
-            </div>
-          )}
+            {form.pre_order && (
+              <EditorField label="Pre-order note" value={form.pre_order_note} onChange={(html) => set$("pre_order_note", html)} />
+            )}
 
-          {form.pre_order && (
-            <div className="md:col-span-2">
-              <TogglePill
+            {form.pre_order && (
+              <ToggleRow
                 active={form.down_payment_required}
                 onClick={() => set$("down_payment_required", !form.down_payment_required)}
-                title="Required Down Payment"
-                subtitle="Customers pay a down payment upfront — the pre-order is saved as Hold Pre-Order until you confirm it"
-                activeClass="border-orange-400/50 bg-orange-400/10"
+                title="Required down payment"
+                subtitle="Customers pay a down payment upfront. The pre-order is saved as Hold Pre-Order until you confirm it."
               />
-            </div>
-          )}
+            )}
 
-          {form.pre_order && form.down_payment_required && (
-            <div className="md:col-span-2">
-              <label className="block tabular-nums text-[10px] uppercase text-orange-400/70 mb-1.5 tracking-wider font-medium">
-                Down Payment Price (₱ per unit)
-              </label>
-              <input
+            {form.pre_order && form.down_payment_required && (
+              <Input
+                label="Down payment price (₱ per unit)"
+                required
                 type="number"
                 min="1"
                 value={form.down_payment_price}
                 onChange={(e) => set$("down_payment_price", e.target.value)}
                 placeholder="e.g. 500"
-                className={INPUT}
+                error={fieldErrors.down_payment_price}
               />
-            </div>
-          )}
+            )}
 
-          <div className="md:col-span-2">
-            <TogglePill
+            <ToggleRow
               active={form.sneak_peek}
               onClick={() => set$("sneak_peek", !form.sneak_peek)}
-              title="Sneak Peek"
+              title="Sneak peek"
               subtitle={
                 form.pre_order && !form.sneak_peek
                   ? "Turn off Pre-Order first to enable Sneak Peek"
-                  : "Show this product as a preview only — it can't be bought or added to the cart"
+                  : "Show this product as a preview only. It can't be bought or added to the cart."
               }
-              activeClass="border-sky-400/50 bg-sky-400/10"
-              switchClass="bg-sky-400"
               disabled={form.pre_order && !form.sneak_peek}
             />
-          </div>
 
-          {form.sneak_peek && (
-            <div className="md:col-span-2">
-              <label className="block tabular-nums text-[10px] uppercase text-sky-400/70 mb-1.5 tracking-wider font-medium">Sneak Peek Note</label>
-              <RichTextEditor value={form.sneak_peek_note} onChange={(html) => set$("sneak_peek_note", html)} />
-            </div>
-          )}
+            {form.sneak_peek && (
+              <EditorField label="Sneak peek note" value={form.sneak_peek_note} onChange={(html) => set$("sneak_peek_note", html)} />
+            )}
 
-          <div className="md:col-span-2">
-            <TogglePill
+            <ToggleRow
               active={form.max_purchase_enabled}
               onClick={() => set$("max_purchase_enabled", !form.max_purchase_enabled)}
-              title="Maximum Purchase Limit"
+              title="Maximum purchase limit"
               subtitle="Cap how many units of this product a single customer can buy"
-              activeClass="border-blue-400/50 bg-blue-400/10"
             />
-          </div>
 
-          {form.max_purchase_enabled && (
-            <div className="md:col-span-2">
-              <label className={LABEL}>Maximum Purchase Limit (per customer)</label>
-              <input
+            {form.max_purchase_enabled && (
+              <Input
+                label="Maximum purchase limit (per customer)"
                 type="number"
                 min="1"
                 value={form.max_purchase_limit}
                 onChange={(e) => set$("max_purchase_limit", e.target.value)}
                 placeholder="e.g. 2"
-                className={INPUT}
               />
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </Card>
       </div>
 
-      {error && (
-        <p className="flex items-center gap-1.5 tabular-nums text-[12px] text-red-400">
-          <span className="material-symbols-outlined text-[14px]">error</span>
-          {error}
-        </p>
-      )}
-
-      <div className="flex justify-end">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-        >
-          {saving
-            ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            : <span className="material-symbols-outlined text-[14px]">save</span>
-          }
-          {saving ? "Saving…" : "Save Product"}
-        </button>
-      </div>
+      <StickyActionBar dirty={dirty}>
+        <Button variant="outline" href="/admin/products">Cancel</Button>
+        <Button icon="save" loading={saving} onClick={save}>
+          {saving ? "Saving…" : "Save product"}
+        </Button>
+      </StickyActionBar>
     </div>
   );
 }

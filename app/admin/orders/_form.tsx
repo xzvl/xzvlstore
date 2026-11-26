@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { effectivePrice } from "@/lib/sale";
+import TaxableToggle from "./_taxable-toggle";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import type { DbProduct, OrderProofImage, OrderStatus } from "@/lib/supabase";
 import OrderProofs from "./_proofs";
 import { ProvinceCityNameFields, matchArea, useAreas, useShippingQuote } from "@/components/AreaFields";
 import { POUCH_LABEL } from "@/lib/shipping";
 import { withHttps } from "@/lib/url";
 import { verifyPayment, verificationNote, type PaymentExtraction } from "@/lib/payment-proof";
-import { SkeletonRows } from "@/components/Skeleton";
+import { Alert, Button, Card, CardHeader, FormField, FormGrid, IconButton, Input, PageHeader, Select, SkeletonRows, StickyActionBar, Textarea, cx, inputClass, useToast } from "@/components/admin/ui";
 
 // /admin/orders keeps its filters here so the form can send you back to them.
 export const ORDERS_FILTER_KEY = "admin-orders-filter";
@@ -57,6 +58,8 @@ type ItemRow = {
   qty: string;
   unit_price: string;
   subtotal: string;
+  /** Item-level taxable override; null = follow the product. */
+  taxable: boolean | null;
 };
 
 type FormState = {
@@ -94,7 +97,7 @@ type FormState = {
   notes: string[];
 };
 
-const EMPTY_ITEM: ItemRow = { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "" };
+const EMPTY_ITEM: ItemRow = { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "", taxable: null };
 
 // Returns current time in Asia/Manila as a datetime-local string (YYYY-MM-DDTHH:mm)
 export function nowPH(): string {
@@ -126,9 +129,11 @@ const EMPTY_FORM: FormState = {
   notes: [],
 };
 
-export const INPUT = "w-full bg-deep border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20";
-export const SELECT = "w-full bg-deep border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20";
-export const LABEL = "block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium";
+
+// Kept for any importer of the old page-local constants; they now map onto the shared kit styles.
+export const INPUT = inputClass;
+export const SELECT = cx(inputClass, "pr-8");
+export const LABEL = "ui-label mb-1.5 block";
 
 // ─── Customer Search Combobox ─────────────────────────────────────────────────
 
@@ -136,10 +141,12 @@ function CustomerSearch({
   customers,
   selectedId,
   onSelect,
+  inputId,
 }: {
   customers: Customer[];
   selectedId: string;
   onSelect: (c: Customer | null) => void;
+  inputId: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -178,63 +185,50 @@ function CustomerSearch({
   };
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
       {selected ? (
-        <div className="flex items-center justify-between gap-3 bg-deep border border-primary/40 px-4 py-2.5 rounded-md">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-primary text-[14px] flex-shrink-0">person</span>
+        <div className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-primary/40 bg-fg/[0.04] py-1 pl-3 pr-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="material-symbols-outlined flex-shrink-0 text-[18px] text-primary" aria-hidden>person</span>
             <div className="min-w-0">
-              <p className="tabular-nums text-[12px] text-fg truncate">
-                {selected.first_name} {selected.last_name}
-              </p>
-              <p className="tabular-nums text-[10px] text-accent/60 truncate">{selected.email}</p>
+              <p className="truncate text-[14px] text-fg">{selected.first_name} {selected.last_name}</p>
+              <p className="truncate text-[12px] text-accent/70">{selected.email}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClear}
-            className="flex-shrink-0 text-accent/50 hover:text-primary transition-colors"
-          >
-            <span className="material-symbols-outlined text-[16px]">close</span>
-          </button>
+          <IconButton icon="close" label="Clear selected customer" onClick={handleClear} />
         </div>
       ) : (
-        <div className="flex items-center gap-2 bg-deep border border-line focus-within:border-primary transition-colors px-4 rounded-md">
-          <span className="material-symbols-outlined text-accent/50 text-[16px] flex-shrink-0">search</span>
+        <div className="relative">
+          <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-accent/50" aria-hidden>search</span>
           <input
+            id={inputId}
             type="text"
             placeholder="Search by name or email…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
             onFocus={() => setOpen(true)}
-            className="flex-1 bg-transparent text-fg tabular-nums text-[13px] py-2.5 focus:outline-none placeholder:text-accent/40"
+            className={cx(inputClass, "pl-10")}
           />
         </div>
       )}
 
       {open && !selected && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[220px] overflow-y-auto shadow-xl shadow-black/60 rounded-lg">
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-lg border border-line/40 bg-panel shadow-xl">
           {filtered.length === 0 ? (
-            <div className="px-4 py-5 text-center tabular-nums text-[11px] text-accent/50">
-              No customers found.
-            </div>
+            <div className="px-4 py-5 text-center text-[13px] text-accent/60">No customers found.</div>
           ) : (
             filtered.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => handleSelect(c)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-fg/[0.08] transition-colors border-b border-line/20"
+                className="ui-focus flex min-h-12 w-full items-center justify-between gap-3 border-b border-line/20 px-4 py-2 text-left transition-colors hover:bg-fg/[0.08]"
               >
                 <div className="min-w-0">
-                  <p className="tabular-nums text-[12px] text-fg truncate">
-                    {c.first_name} {c.last_name}
-                  </p>
-                  <p className="tabular-nums text-[10px] text-accent/60 truncate">{c.email}</p>
+                  <p className="truncate text-[14px] text-fg">{c.first_name} {c.last_name}</p>
+                  <p className="truncate text-[12px] text-accent/70">{c.email}</p>
                 </div>
-                {c.billing_city && (
-                  <span className="flex-shrink-0 tabular-nums text-[10px] text-accent/50">{c.billing_city}</span>
-                )}
+                {c.billing_city && <span className="flex-shrink-0 text-[12px] text-accent/60">{c.billing_city}</span>}
               </button>
             ))
           )}
@@ -261,64 +255,49 @@ function AddressSection({
 }) {
   const f = (field: string) => `${prefix}_${field}` as keyof FormState;
   return (
-    <div className="bg-panel border border-line/30 p-5 space-y-3 rounded-lg">
-      <div className="flex items-center justify-between">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">{label}</p>
-        {extra}
-      </div>
-      <div>
-        <label className={LABEL}>Address Line 1</label>
-        <input
+    <Card>
+      <CardHeader title={label} actions={extra} />
+      <div className="space-y-4">
+        <Input
+          label="Address line 1"
           value={String(form[f("address_1")])}
           onChange={(e) => set$(f("address_1"), e.target.value)}
           placeholder="Street address"
-          className={INPUT}
         />
-      </div>
-      <div>
-        <label className={LABEL}>Address Line 2</label>
-        <input
+        <Input
+          label="Address line 2"
           value={String(form[f("address_2")])}
           onChange={(e) => set$(f("address_2"), e.target.value)}
           placeholder="Apt, unit, floor (optional)"
-          className={INPUT}
         />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <ProvinceCityNameFields
-          prefix={prefix}
-          state={String(form[f("state")])}
-          city={String(form[f("city")])}
-          onChange={({ state, city }) => { set$(f("state"), state); set$(f("city"), city); }}
-          inputClass={() => INPUT}
-          labelClass={LABEL}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={LABEL}>Postcode / ZIP</label>
-          <input
+        <FormGrid>
+          <ProvinceCityNameFields
+            prefix={prefix}
+            state={String(form[f("state")])}
+            city={String(form[f("city")])}
+            onChange={({ state, city }) => { set$(f("state"), state); set$(f("city"), city); }}
+            inputClass={() => inputClass}
+            labelClass="ui-label mb-1.5 block"
+          />
+        </FormGrid>
+        <FormGrid>
+          <Input
+            label="Postcode / ZIP"
             value={String(form[f("postcode")])}
             onChange={(e) => set$(f("postcode"), e.target.value)}
             placeholder="0000"
-            className={INPUT}
           />
-        </div>
-        <div>
-          <label className={LABEL}>Region</label>
-          <input value={REGION} readOnly disabled className={`${INPUT} opacity-60 cursor-not-allowed`} />
-        </div>
-      </div>
-      <div>
-        <label className={LABEL}>Phone</label>
-        <input
+          <Input label="Region" value={REGION} readOnly disabled />
+        </FormGrid>
+        <Input
+          label="Phone"
+          type="tel"
           value={String(form[f("phone")])}
           onChange={(e) => set$(f("phone"), e.target.value)}
           placeholder="+63 9XX XXX XXXX"
-          className={INPUT}
         />
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -329,12 +308,14 @@ export function ProductCombobox({
   onChange,
   products,
   fallbackLabel = "",
+  label = "Product",
 }: {
   value: string;
   onChange: (id: string) => void;
   products: DbProduct[];
   /** Shown when `value` isn't in `products` (e.g. legacy items without a product_id). */
   fallbackLabel?: string;
+  label?: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -354,19 +335,24 @@ export function ProductCombobox({
   }, []);
 
   return (
-    <div ref={ref} className="relative">
-      <input
-        type="text"
-        value={open ? query : (selected?.name ?? fallbackLabel)}
-        placeholder="Search product…"
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-        onFocus={() => { setQuery(""); setOpen(true); }}
-        className="w-full bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20"
-      />
+    <div ref={ref} className="relative" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <FormField label={label}>
+        {(a) => (
+          <input
+            {...a}
+            type="text"
+            value={open ? query : (selected?.name ?? fallbackLabel)}
+            placeholder="Search product…"
+            onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+            onFocus={() => { setQuery(""); setOpen(true); }}
+            className={inputClass}
+          />
+        )}
+      </FormField>
       {open && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[200px] overflow-y-auto shadow-xl shadow-black/60 rounded-lg">
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-lg border border-line/40 bg-panel shadow-xl">
           {filtered.length === 0 ? (
-            <div className="px-3 py-4 tabular-nums text-[11px] text-accent/50 text-center">No products found.</div>
+            <div className="px-3 py-4 text-center text-[13px] text-accent/60">No products found.</div>
           ) : (
             filtered.map((p) => (
               <button
@@ -374,14 +360,13 @@ export function ProductCombobox({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { onChange(p.id); setQuery(""); setOpen(false); }}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left border-b border-line/10 transition-colors ${
+                className={cx(
+                  "ui-focus flex min-h-11 w-full items-center justify-between gap-2 border-b border-line/10 px-3 py-2 text-left transition-colors",
                   p.id === value ? "bg-primary/10 text-primary" : "text-fg hover:bg-fg/[0.06]"
-                }`}
+                )}
               >
-                <span className="tabular-nums text-[12px] truncate">{p.name}</span>
-                <span className="tabular-nums text-[11px] text-accent/60 flex-shrink-0">
-                  ₱{(p.sale_price ?? p.price).toLocaleString()}
-                </span>
+                <span className="truncate text-[14px]">{p.name}</span>
+                <span className="flex-shrink-0 text-[13px] tabular-nums text-accent/70">₱{effectivePrice(p).toLocaleString()}</span>
               </button>
             ))
           )}
@@ -395,7 +380,12 @@ export function ProductCombobox({
 
 export default function OrderForm({ orderId }: { orderId?: string }) {
   const router = useRouter();
+  const toast = useToast();
+  const [nameError, setNameError] = useState("");
   const [products, setProducts] = useState<DbProduct[]>([]);
+  const productTaxable = (id: string) => products.find((p) => p.id === id)?.taxable ?? false;
+  const setItemTaxable = (i: number, taxable: boolean | null) =>
+    setForm((f) => ({ ...f, items: f.items.map((it, idx) => (idx === i ? { ...it, taxable } : it)) }));
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(!!orderId);
@@ -465,6 +455,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
               qty: String(it.qty ?? 1),
               unit_price: String(it.unit_price ?? 0),
               subtotal: String(it.subtotal ?? 0),
+              taxable: typeof it.taxable === "boolean" ? it.taxable : null,
             })),
             notes: Array.isArray(order.notes) ? order.notes : [],
           });
@@ -537,7 +528,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
     const text = [form.shipping_address_1, form.shipping_address_2, form.shipping_city, form.shipping_state]
       .filter(Boolean)
       .join(", ");
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).then(() => toast.success("Shipping address copied."), () => toast.error("Couldn't copy to the clipboard."));
     setShippingCopied(true);
     setTimeout(() => setShippingCopied(false), 1500);
   };
@@ -563,13 +554,14 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
     setForm((f) => {
       const items = [...f.items];
       const qty = parseFloat(items[i].qty) || 1;
-      const price = p ? (p.sale_price ?? p.price) : 0;
+      const price = p ? effectivePrice(p) : 0;
       items[i] = {
         product_id: productId,
         product: p?.name ?? "",
         qty: String(qty),
         unit_price: String(price),
         subtotal: String(qty * price),
+        taxable: null,
       };
       return { ...f, items };
     });
@@ -622,7 +614,12 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
   };
 
   const save = async () => {
-    if (!form.name.trim()) { setError("Name is required."); return; }
+    if (!form.name.trim()) {
+      setNameError("Name is required.");
+      setError("Please fix the highlighted field before saving.");
+      return;
+    }
+    setNameError("");
     setSaving(true);
     setError("");
     try {
@@ -661,6 +658,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
           qty: parseInt(it.qty) || 1,
           unit_price: parseFloat(it.unit_price) || 0,
           subtotal: parseFloat(it.subtotal) || 0,
+          ...(it.taxable !== null ? { taxable: it.taxable } : {}),
         })),
         notes: form.notes.length > 0 ? form.notes : null,
         ...(orderId && (hasProofColumn || proofs.length > 0) ? { proof_images: proofs } : {}),
@@ -671,13 +669,18 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
       );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed to save order.");
+      toast.success(orderId ? "Order saved." : "Order created.");
       router.push(ordersListHref());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      const msg = err instanceof Error ? err.message : "Something went wrong.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
+
+
 
   if (loading) {
     return (
@@ -685,310 +688,205 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
     );
   }
 
+  const statusLabel = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <Link href={listHref} className="inline-flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors mb-3">
-            <span className="material-symbols-outlined text-[13px]">arrow_back</span>
-            Back to Orders
-          </Link>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">
-            {orderId ? "Edit Order" : "New Order"}
-          </h1>
-        </div>
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-1.5 bg-primary border border-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-colors disabled:opacity-50 flex-shrink-0 mt-8 font-medium shadow-sm"
-        >
-          {saving
-            ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            : <span className="material-symbols-outlined text-[14px]">save</span>
-          }
-          {saving ? "Saving…" : "Save Order"}
-        </button>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <PageHeader
+        title={orderId ? "Edit order" : "New order"}
+        back={{ href: listHref, label: "Back to orders" }}
+      />
+
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {/* Customer selector */}
-      <div className="bg-panel border border-line/30 p-5 space-y-4 rounded-lg">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">Customer</p>
+      <Card>
+        <CardHeader title="Customer" />
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="order-customer" className="ui-label mb-1.5 block">Select customer</label>
+            <CustomerSearch
+              inputId="order-customer"
+              customers={customers}
+              selectedId={form.customer_id}
+              onSelect={handleCustomerSelect}
+            />
+            <p className="ui-helper mt-1.5">Selecting a customer will auto-fill contact and address fields.</p>
+          </div>
 
-        <div>
-          <label className={LABEL}>Select Customer</label>
-          <CustomerSearch
-            customers={customers}
-            selectedId={form.customer_id}
-            onSelect={handleCustomerSelect}
-          />
-          <p className="mt-1.5 tabular-nums text-[10px] text-accent/50">
-            Selecting a customer will auto-fill contact and address fields.
-          </p>
+          <FormGrid>
+            <Input
+              label="Name"
+              required
+              value={form.name}
+              onChange={(e) => { setNameError(""); set$("name", e.target.value); }}
+              placeholder="Full name"
+              error={nameError || undefined}
+            />
+            <Input label="Email" type="email" value={form.email} onChange={(e) => set$("email", e.target.value)} placeholder="email@example.com" />
+            <Input label="Phone" type="tel" value={form.phone} onChange={(e) => set$("phone", e.target.value)} placeholder="+63 9XX XXX XXXX" />
+            <Input label="Location" value={form.location} onChange={(e) => set$("location", e.target.value)} placeholder="City, Province" />
+            <Input label="Facebook link" value={form.facebook} onChange={(e) => set$("facebook", e.target.value)} placeholder="https://facebook.com/username" />
+          </FormGrid>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          <div>
-            <label className={LABEL}>Name <span className="text-red-400">*</span></label>
-            <input value={form.name} onChange={(e) => set$("name", e.target.value)} placeholder="Full name" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Email</label>
-            <input value={form.email} onChange={(e) => set$("email", e.target.value)} placeholder="email@example.com" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Phone</label>
-            <input value={form.phone} onChange={(e) => set$("phone", e.target.value)} placeholder="+63 9XX XXX XXXX" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Location</label>
-            <input value={form.location} onChange={(e) => set$("location", e.target.value)} placeholder="City, Province" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Facebook Link</label>
-            <input value={form.facebook} onChange={(e) => set$("facebook", e.target.value)} placeholder="https://facebook.com/username" className={INPUT} />
-          </div>
-        </div>
-      </div>
+      </Card>
 
       {/* Billing & Shipping */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <AddressSection prefix="billing" label="Billing Address" form={form} set$={set$} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <AddressSection prefix="billing" label="Billing address" form={form} set$={set$} />
         <AddressSection
           prefix="shipping"
-          label="Shipping Address"
+          label="Shipping address"
           form={form}
           set$={set$}
           extra={
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={copyShippingAddress}
-                title="Copy shipping address"
-                className="flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors"
-              >
-                <span className="material-symbols-outlined text-[12px]">
-                  {shippingCopied ? "check" : "content_copy"}
-                </span>
-                {shippingCopied ? "Copied!" : "Copy"}
-              </button>
-              <span className="w-px h-3 bg-line/40" />
-              <button
-                type="button"
-                onClick={copyBillingToShipping}
-                title="Fill with billing address"
-                className="flex items-center gap-1 tabular-nums text-[10px] text-accent/60 hover:text-primary transition-colors"
-              >
-                <span className="material-symbols-outlined text-[12px]">content_paste</span>
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              <Button variant="ghost" size="sm" icon={shippingCopied ? "check" : "content_copy"} onClick={copyShippingAddress}>
+                {shippingCopied ? "Copied" : "Copy"}
+              </Button>
+              <Button variant="ghost" size="sm" icon="content_paste" onClick={copyBillingToShipping}>
                 Same as billing
-              </button>
+              </Button>
             </div>
           }
         />
       </div>
 
       {/* Order Details */}
-      <div className="bg-panel border border-line/30 p-5 space-y-4 rounded-lg">
-        <p className="tabular-nums text-[13px] font-semibold text-fg">Order Details</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <label className={LABEL}>Official Receipt</label>
-            <input value={form.official_receipt} onChange={(e) => set$("official_receipt", e.target.value)} placeholder="OR number" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Status</label>
-            <select value={form.status} onChange={(e) => set$("status", e.target.value)} className={SELECT}>
+      <Card>
+        <CardHeader title="Order details" />
+        <div className="space-y-4">
+          <FormGrid cols={3} className="lg:grid-cols-4">
+            <Input label="Official receipt" value={form.official_receipt} onChange={(e) => set$("official_receipt", e.target.value)} placeholder="OR number" />
+            <Select label="Status" value={form.status} onChange={(e) => set$("status", e.target.value)}>
               {ALL_STATUSES.map((s) => (
-                <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                <option key={s} value={s}>{statusLabel(s)}</option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className={LABEL}>Order Date &amp; Time</label>
-            <input
-              type="datetime-local"
-              value={form.order_date ?? ""}
-              onChange={(e) => setOrderDate(e.target.value)}
-              className={INPUT}
-            />
-          </div>
-          <div>
-            <label className={LABEL}>Payment Date &amp; Time</label>
-            <input
-              type="datetime-local"
-              value={form.payment_date ?? ""}
-              onChange={(e) => setPaymentDate(e.target.value)}
-              className={INPUT}
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className={LABEL}>Discount (₱)</label>
-            <input value={form.discount} onChange={(e) => set$("discount", e.target.value)} placeholder="0" type="number" min="0" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Down Payment (₱)</label>
-            <input value={form.down_payment} onChange={(e) => set$("down_payment", e.target.value)} placeholder="0" type="number" min="0" className={INPUT} />
-          </div>
-          <div>
-            <label className={LABEL}>Payment Method</label>
-            <select value={form.payment_method} onChange={(e) => set$("payment_method", e.target.value)} className={SELECT}>
-              <option value="">— Select —</option>
+            </Select>
+            <Input label="Order date & time" type="datetime-local" value={form.order_date ?? ""} onChange={(e) => setOrderDate(e.target.value)} />
+            <Input label="Payment date & time" type="datetime-local" value={form.payment_date ?? ""} onChange={(e) => setPaymentDate(e.target.value)} />
+          </FormGrid>
+          <FormGrid cols={3}>
+            <Input label="Discount (₱)" value={form.discount} onChange={(e) => set$("discount", e.target.value)} placeholder="0" type="number" min="0" />
+            <Input label="Down payment (₱)" value={form.down_payment} onChange={(e) => set$("down_payment", e.target.value)} placeholder="0" type="number" min="0" />
+            <Select label="Payment method" value={form.payment_method} onChange={(e) => set$("payment_method", e.target.value)}>
+              <option value="">Select…</option>
               {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={LABEL}>Delivery Method</label>
-            <select
+            </Select>
+            <Select
+              label="Delivery method"
               value={form.delivery_method}
               onChange={(e) => {
                 const value = e.target.value;
                 setFeeAuto(true);
                 setForm((f) => ({ ...f, delivery_method: value, ...(value === "Pickup" ? { shipping_fee: "" } : {}) }));
               }}
-              className={SELECT}
             >
-              <option value="">— Select —</option>
+              <option value="">Select…</option>
               {DELIVERY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </div>
-          {form.delivery_method !== "Pickup" && (
-            <div>
-              <label className={LABEL}>Shipping Fee (₱)</label>
-              <input
-                value={form.shipping_fee}
-                onChange={(e) => set$("shipping_fee", e.target.value)}
-                placeholder="TBA"
-                type="number"
-                min="0"
-                className={INPUT}
-              />
-              {form.delivery_method === JNT && (
-                <p className={`tabular-nums text-[10px] mt-1 ${shippingQuote.error ? "text-orange-400" : "text-accent/50"}`}>
-                  {shippingQuote.loading ? "Getting J&T rate…"
-                    : shippingQuote.error ? `${shippingQuote.error} Enter the fee manually.`
-                    : shippingQuote.quote ? [
-                        `J&T rate ₱${shippingQuote.quote.fee.toLocaleString()}`,
-                        shippingQuote.quote.pouch ? `${POUCH_LABEL[shippingQuote.quote.pouch]} pouch` : `${shippingQuote.quote.weight || 1} kg`,
-                        shippingQuote.quote.valuationFee > 0 ? `incl. ₱${shippingQuote.quote.valuationFee.toLocaleString()} valuation fee` : "",
-                      ].filter(Boolean).join(" · ")
-                    : !shipCityId ? "Pick the shipping province and city to get the J&T rate."
-                    : "Add products to get the J&T rate."}
-                </p>
-              )}
-            </div>
-          )}
-          <div>
-            <label className={LABEL}>Tracking Number</label>
-            <input value={form.tracking_number} onChange={(e) => set$("tracking_number", e.target.value)} placeholder="Waybill / tracking no." className={INPUT} />
-          </div>
+            </Select>
+            {form.delivery_method !== "Pickup" && (
+              <div>
+                <Input
+                  label="Shipping fee (₱)"
+                  value={form.shipping_fee}
+                  onChange={(e) => set$("shipping_fee", e.target.value)}
+                  placeholder="TBA"
+                  type="number"
+                  min="0"
+                  helper={
+                    form.delivery_method === JNT && !shippingQuote.error
+                      ? shippingQuote.loading ? "Getting J&T rate…"
+                        : shippingQuote.quote ? [
+                            `J&T rate ₱${shippingQuote.quote.fee.toLocaleString()}`,
+                            shippingQuote.quote.pouch ? `${POUCH_LABEL[shippingQuote.quote.pouch]} pouch` : `${shippingQuote.quote.weight || 1} kg`,
+                            shippingQuote.quote.valuationFee > 0 ? `incl. ₱${shippingQuote.quote.valuationFee.toLocaleString()} valuation fee` : "",
+                          ].filter(Boolean).join(" · ")
+                        : !shipCityId ? "Pick the shipping province and city to get the J&T rate."
+                        : "Add products to get the J&T rate."
+                      : undefined
+                  }
+                />
+                {form.delivery_method === JNT && shippingQuote.error && (
+                  <p className="mt-1.5 flex items-start gap-1 text-[12px] text-warning">
+                    <span className="material-symbols-outlined mt-px text-[14px]" aria-hidden>warning</span>
+                    {shippingQuote.error} Enter the fee manually.
+                  </p>
+                )}
+              </div>
+            )}
+            <Input label="Tracking number" value={form.tracking_number} onChange={(e) => set$("tracking_number", e.target.value)} placeholder="Waybill / tracking no." />
+          </FormGrid>
         </div>
-      </div>
+      </Card>
 
       {/* Items */}
-      <div className="bg-panel border border-line/30 p-5 rounded-lg">
-        <div className="flex items-center justify-between mb-4">
-          <p className="tabular-nums text-[13px] font-semibold text-fg">Items</p>
-          <button type="button" onClick={addItem} className="flex items-center gap-1 tabular-nums text-[10px] text-accent/70 hover:text-primary transition-colors">
-            <span className="material-symbols-outlined text-[13px]">add</span>
-            Add item
-          </button>
-        </div>
+      <Card>
+        <CardHeader
+          title="Items"
+          actions={<Button variant="outline" size="sm" icon="add" onClick={addItem}>Add item</Button>}
+        />
 
-        <div className="hidden md:grid grid-cols-[1fr_70px_110px_110px_32px] gap-3 mb-2">
-          {["Product", "Qty", "Unit Price (₱)", "Subtotal", ""].map((h, i) => (
-            <p key={i} className="tabular-nums text-[10px] uppercase text-accent/60 tracking-wider font-medium">{h}</p>
-          ))}
-        </div>
-
-        <div className="space-y-2">
+        <div className="space-y-3">
           {form.items.map((item, i) => (
-            <div key={i} className="relative" style={{ zIndex: form.items.length - i }}>
-              {/* Mobile layout */}
-              <div className="md:hidden bg-deep border border-line/40 p-3 space-y-2 rounded-md">
-                <ProductCombobox value={item.product_id} onChange={(id) => selectProduct(i, id)} products={products} fallbackLabel={item.product} />
-                <div className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Qty</p>
-                    <input value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} type="number" min="1"
-                      className="w-full bg-deep border border-line text-fg tabular-nums text-[12px] px-2 py-1.5 focus:outline-none focus:border-primary transition-colors text-center rounded-md focus:ring-2 focus:ring-primary/20" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Unit (₱)</p>
-                    <input value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} type="number" min="0" placeholder="0"
-                      className="w-full bg-deep border border-line text-fg tabular-nums text-[12px] px-2 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="tabular-nums text-[9px] text-accent/60 uppercase mb-1 tracking-wider font-medium">Subtotal</p>
-                    <p className="tabular-nums text-[13px] text-primary font-bold px-1 py-1.5">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
-                  </div>
-                  <button type="button" onClick={() => removeItem(i)} disabled={form.items.length === 1}
-                    className="flex-shrink-0 text-accent/50 hover:text-primary transition-colors disabled:opacity-20 mt-4">
-                    <span className="material-symbols-outlined text-[16px]">close</span>
-                  </button>
+            <div key={i} className="relative space-y-3 rounded-lg border border-line/30 bg-canvas p-3" style={{ zIndex: form.items.length - i }}>
+              <ProductCombobox value={item.product_id} onChange={(id) => selectProduct(i, id)} products={products} fallbackLabel={item.product} />
+              <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[6rem_1fr_1fr_auto] md:grid-cols-[6rem_1fr_1fr_auto_auto]">
+                <Input label="Qty" value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} type="number" min="1" className="text-center" />
+                <Input label="Unit price (₱)" value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} type="number" min="0" placeholder="0" />
+                <div>
+                  <p className="ui-label mb-1.5">Subtotal</p>
+                  <p className="flex h-9 items-center text-[14px] font-bold tabular-nums text-primary">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
                 </div>
-              </div>
-              {/* Desktop layout */}
-              <div className="hidden md:grid grid-cols-[1fr_70px_110px_110px_32px] gap-3 items-center">
-                <ProductCombobox value={item.product_id} onChange={(id) => selectProduct(i, id)} products={products} fallbackLabel={item.product} />
-                <input value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} type="number" min="1"
-                  className="bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors text-center rounded-md focus:ring-2 focus:ring-primary/20" />
-                <input value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} type="number" min="0" placeholder="0"
-                  className="bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20" />
-                <div className="tabular-nums text-[13px] text-primary font-bold px-1">
-                  ₱{(parseFloat(item.subtotal) || 0).toLocaleString()}
+                <TaxableToggle value={item.taxable} productDefault={productTaxable(item.product_id)} onChange={(v) => setItemTaxable(i, v)} className="col-span-2 sm:col-span-1 sm:min-w-44" />
+                <div className="flex justify-end max-md:col-span-2 max-sm:order-last sm:col-span-4 md:col-span-1">
+                  <IconButton icon="delete" label={`Remove item ${i + 1}`} onClick={() => removeItem(i)} disabled={form.items.length === 1} />
                 </div>
-                <button type="button" onClick={() => removeItem(i)} disabled={form.items.length === 1}
-                  className="text-accent/50 hover:text-primary transition-colors disabled:opacity-20">
-                  <span className="material-symbols-outlined text-[16px]">close</span>
-                </button>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="mt-6 pt-4 border-t border-line/20 space-y-2 max-w-xs ml-auto">
-          <div className="flex justify-between tabular-nums text-[12px]">
+        <div className="ml-auto mt-6 max-w-xs space-y-2 border-t border-line/20 pt-4">
+          <div className="flex justify-between text-[14px] tabular-nums">
             <span className="text-accent/70">Subtotal</span>
             <span className="text-fg">₱{itemsSubtotal.toLocaleString()}</span>
           </div>
           {discountAmt > 0 && (
-            <div className="flex justify-between tabular-nums text-[12px]">
+            <div className="flex justify-between text-[14px] tabular-nums">
               <span className="text-accent/70">Discount</span>
-              <span className="text-green-400">−₱{discountAmt.toLocaleString()}</span>
+              <span className="text-success">−₱{discountAmt.toLocaleString()}</span>
             </div>
           )}
-          <div className="flex justify-between items-baseline pt-2 border-t border-line/20">
-            <span className="tabular-nums text-[10px] uppercase text-accent/70 tracking-wider font-medium">Total</span>
-            <span className="font-semibold text-[22px] text-primary">₱{total.toLocaleString()}</span>
+          <div className="flex items-baseline justify-between border-t border-line/20 pt-2">
+            <span className="ui-label">Total</span>
+            <span className="text-[22px] font-semibold tabular-nums text-primary">₱{total.toLocaleString()}</span>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Proof of payment / purchase */}
       {orderId && <OrderProofs value={proofs} onChange={setProofs} onPaymentRead={addPaymentNote} />}
 
       {/* Notes */}
-      <div className="bg-panel border border-line/30 p-5 space-y-3 rounded-lg">
-        <div className="flex items-center justify-between">
-          <p className="tabular-nums text-[13px] font-semibold text-fg">Order Notes</p>
-          <button
-            type="button"
-            onClick={() => setForm((f) => ({ ...f, notes: [...f.notes, ""] }))}
-            className="flex items-center gap-1 tabular-nums text-[10px] text-accent/70 hover:text-primary transition-colors"
-          >
-            <span className="material-symbols-outlined text-[13px]">add</span>
-            Add note
-          </button>
-        </div>
+      <Card>
+        <CardHeader
+          title="Order notes"
+          actions={
+            <Button variant="outline" size="sm" icon="add" onClick={() => setForm((f) => ({ ...f, notes: [...f.notes, ""] }))}>
+              Add note
+            </Button>
+          }
+        />
         {form.notes.length === 0 ? (
-          <p className="tabular-nums text-[11px] text-accent/50 italic">No notes yet.</p>
+          <p className="ui-helper">No notes yet.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {form.notes.map((note, i) => (
               <div key={i} className="flex items-start gap-2">
-                <textarea
+                <Textarea
+                  label={`Note ${i + 1}`}
+                  wrapperClassName="flex-1"
                   value={note}
                   onChange={(e) => setForm((f) => {
                     const notes = [...f.notes];
@@ -996,38 +894,25 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
                     return { ...f, notes };
                   })}
                   rows={2}
-                  placeholder={`Note ${i + 1}…`}
-                  className="flex-1 bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-2 focus:outline-none focus:border-primary transition-colors resize-y placeholder:text-accent/40 rounded-md focus:ring-2 focus:ring-primary/20"
+                  placeholder="Write a note…"
+                  className="resize-y"
                 />
-                <button
-                  type="button"
+                <IconButton
+                  icon="delete"
+                  label={`Remove note ${i + 1}`}
+                  className="mt-6"
                   onClick={() => setForm((f) => ({ ...f, notes: f.notes.filter((_, idx) => idx !== i) }))}
-                  className="flex-shrink-0 text-accent/50 hover:text-primary transition-colors mt-1"
-                >
-                  <span className="material-symbols-outlined text-[16px]">close</span>
-                </button>
+                />
               </div>
             ))}
           </div>
         )}
-      </div>
+      </Card>
 
-      {error && <p className="tabular-nums text-[11px] text-red-400">{error}</p>}
-
-      {/* Bottom save button */}
-      <div className="flex justify-end">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-2 px-5 py-1.5 bg-primary border border-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-colors disabled:opacity-50 font-medium shadow-sm"
-        >
-          {saving
-            ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-            : <span className="material-symbols-outlined text-[14px]">save</span>
-          }
-          {saving ? "Saving…" : "Save Order"}
-        </button>
-      </div>
+      <StickyActionBar>
+        <Button variant="outline" href={listHref}>Cancel</Button>
+        <Button icon="save" onClick={save} loading={saving}>{saving ? "Saving…" : "Save order"}</Button>
+      </StickyActionBar>
     </div>
   );
 }

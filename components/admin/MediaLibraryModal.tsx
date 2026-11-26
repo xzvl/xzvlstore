@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { sizedImageUrl } from "@/lib/image-sizes";
-import { SkeletonGrid } from "@/components/Skeleton";
+import { Button, EmptyState, ErrorState, Modal, Skeleton, useToast } from "@/components/admin/ui";
 
 type MediaRow = { base: string; originalUrl: string | null };
 
@@ -22,8 +22,11 @@ export default function MediaLibraryModal({
   const [uploading, setUploading] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
+  const toast = useToast();
 
-  useEffect(() => {
+  function load() {
+    setLoadError(false);
+    setRows(null);
     fetch("/api/admin/image-optimizer", { cache: "no-store" })
       .then((r) => {
         if (!r.ok) throw new Error();
@@ -31,25 +34,24 @@ export default function MediaLibraryModal({
       })
       .then((json) => setRows(json.rows))
       .catch(() => setLoadError(true));
-  }, []);
+  }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, []);
 
   async function handleFiles(files: FileList) {
     setUploading(true);
+    let failed = 0;
     for (const file of Array.from(files)) {
       const fd = new FormData();
       fd.append("file", file);
       try {
         const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
         const json = await res.json();
-        if (!res.ok) continue;
+        if (!res.ok) {
+          failed++;
+          continue;
+        }
         if (!multiple) {
           onSelect([json.url]);
           return;
@@ -57,10 +59,11 @@ export default function MediaLibraryModal({
         setRows((prev) => [{ base: json.url, originalUrl: json.url }, ...(prev ?? [])]);
         setSelected((prev) => new Set(prev).add(json.url));
       } catch {
-        // skip this file, keep going
+        failed++; // skip this file, keep going
       }
     }
     setUploading(false);
+    if (failed) toast.error(`${failed} upload${failed === 1 ? "" : "s"} failed.`);
   }
 
   function pick(url: string) {
@@ -76,119 +79,100 @@ export default function MediaLibraryModal({
     });
   }
 
+  const uploadButton = (
+    <Button variant="outline" icon="upload" loading={uploading} onClick={() => fileRef.current?.click()} block>
+      {uploading ? "Uploading…" : "Upload new image"}
+    </Button>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-3xl max-h-[85vh] flex flex-col bg-panel border border-line/40 rounded-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-line/30 px-5 py-3 flex-shrink-0">
-          <p className="tabular-nums text-[13px] font-semibold text-fg">
-            Media Library{multiple ? " — Select Multiple" : ""}
-          </p>
-          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center text-accent/60 hover:text-primary transition-colors" title="Close">
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
-        </div>
-
-        {/* Upload row */}
-        <div className="px-5 pt-4 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-            className="w-full flex items-center justify-center gap-2 py-3 border border-dashed border-line/50 hover:border-primary text-accent/70 hover:text-primary tabular-nums text-[11px] transition-colors disabled:opacity-50 font-medium"
-          >
-            {uploading ? (
-              <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
-            ) : (
-              <span className="material-symbols-outlined text-[16px]">upload</span>
-            )}
-            {uploading ? "Uploading…" : "Upload New Image"}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple={multiple}
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) handleFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-        </div>
-
-        {/* Grid */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
-          {loadError ? (
-            <p className="tabular-nums text-[12px] text-red-400 py-8 text-center">Failed to load the media library.</p>
-          ) : !rows ? (
-            <SkeletonGrid />
-          ) : rows.length === 0 ? (
-            <p className="tabular-nums text-[12px] text-accent/50 py-12 text-center">No images yet — upload one above.</p>
-          ) : (
-            <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))" }}>
-              {rows.map((row) => {
-                if (!row.originalUrl) return null;
-                const isSelected = selected.has(row.originalUrl);
-                return (
-                  <button
-                    key={row.base}
-                    type="button"
-                    onClick={() => pick(row.originalUrl!)}
-                    className={`relative w-[100px] h-[100px] bg-deep border overflow-hidden transition-colors rounded-md ${
-                      isSelected ? "border-primary" : "border-line/30 hover:border-accent/40"
-                    }`}
-                  >
-                    <Image
-                      src={sizedImageUrl(row.originalUrl, "thumbnail") ?? row.originalUrl}
-                      alt=""
-                      fill
-                      sizes="100px"
-                      className="object-cover"
-                      onError={(e) => {
-                        if (e.currentTarget.src !== row.originalUrl) e.currentTarget.src = row.originalUrl!;
-                      }}
-                    />
-                    {multiple && (
-                      <div
-                        className={`absolute top-1 right-1 w-5 h-5 flex items-center justify-center border ${
-                          isSelected ? "bg-primary border-primary" : "bg-black/50 border-white/40"
-                        }`}
-                      >
-                        {isSelected && <span className="material-symbols-outlined text-[14px] text-white">check</span>}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        {multiple && (
-          <div className="flex items-center justify-end gap-2 border-t border-line/30 px-5 py-3 flex-shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 tabular-nums text-[11px] text-accent/60 hover:text-fg transition-colors font-medium"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={selected.size === 0}
-              onClick={() => onSelect(Array.from(selected))}
-              className="px-5 py-2 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium shadow-sm"
-            >
-              Add Selected ({selected.size})
-            </button>
-          </div>
-        )}
+    <Modal
+      open
+      onClose={onClose}
+      variant="dialog"
+      size="xl"
+      title={multiple ? "Media library: select images" : "Media library"}
+      description={multiple ? "Choose one or more images, then add them." : "Choose an image, or upload a new one."}
+      footer={
+        multiple ? (
+          <>
+            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button disabled={selected.size === 0} onClick={() => onSelect(Array.from(selected))}>
+              Add selected ({selected.size})
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      <div className="mb-4">
+        {uploadButton}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple={multiple}
+          className="hidden"
+          aria-label="Choose image files to upload"
+          onChange={(e) => {
+            if (e.target.files?.length) handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
       </div>
-    </div>
+
+      {loadError ? (
+        <ErrorState title="Failed to load the media library." onRetry={load} />
+      ) : !rows ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2" aria-busy="true" aria-label="Loading images">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <Skeleton key={i} className="aspect-square w-full rounded-md" />
+          ))}
+        </div>
+      ) : rows.filter((r) => r.originalUrl).length === 0 ? (
+        <EmptyState icon="photo_library" title="No images yet" description="Upload an image above to get started." />
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2">
+          {rows.map((row) => {
+            if (!row.originalUrl) return null;
+            const url = row.originalUrl;
+            const isSelected = selected.has(url);
+            return (
+              <li key={row.base}>
+                <button
+                  type="button"
+                  onClick={() => pick(url)}
+                  aria-pressed={multiple ? isSelected : undefined}
+                  aria-label={`${multiple ? (isSelected ? "Deselect" : "Select") : "Use"} image ${url.split("/").pop()?.split("?")[0] ?? ""}`}
+                  className={`ui-focus relative block aspect-square w-full overflow-hidden rounded-md border-2 bg-deep transition-colors ${
+                    isSelected ? "border-primary" : "border-line/30 hover:border-accent/50"
+                  }`}
+                >
+                  <Image
+                    src={sizedImageUrl(url, "thumbnail") ?? url}
+                    alt=""
+                    fill
+                    sizes="120px"
+                    className="object-cover"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== url) e.currentTarget.src = url;
+                    }}
+                  />
+                  {multiple && (
+                    <span
+                      className={`absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded border ${
+                        isSelected ? "border-primary bg-primary" : "border-white/60 bg-black/50"
+                      }`}
+                      aria-hidden
+                    >
+                      {isSelected && <span className="material-symbols-outlined text-[16px] text-white">check</span>}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
   );
 }

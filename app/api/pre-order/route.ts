@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { effectivePrice } from "@/lib/sale";
 import { Resend } from "resend";
 import { supabase } from "@/lib/supabase";
 import { adjustStock } from "@/lib/stock";
@@ -319,9 +320,9 @@ export async function POST(req: NextRequest) {
     // (not the client's totals): the down payment if one is required,
     // otherwise the full order total.
     const { data: priced } = orderedIds.length
-      ? await supabase.from("products").select("id, price, sale_price").in("id", orderedIds)
+      ? await supabase.from("products").select("id, price, sale_price, sale_start, sale_end").in("id", orderedIds)
       : { data: [] };
-    const priceById = new Map((priced ?? []).map((p) => [p.id as string, Number(p.sale_price ?? p.price) || 0]));
+    const priceById = new Map((priced ?? []).map((p) => [p.id as string, effectivePrice(p as never) || 0]));
     const itemsTotal = items.reduce(
       (s, it) => s + (it.product_id && priceById.has(it.product_id)
         ? priceById.get(it.product_id)! * (Number(it.qty) || 0)

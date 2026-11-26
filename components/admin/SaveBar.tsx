@@ -1,11 +1,14 @@
 "use client";
 
+import { Button } from "./ui/Button";
+
+/** Sticky save footer for the Site Content tabs: one primary action + inline status. */
 export default function SaveBar({
   saving,
   message,
   error,
   onSave,
-  label = "Save Section",
+  label = "Save changes",
 }: {
   saving: boolean;
   message: string;
@@ -14,30 +17,24 @@ export default function SaveBar({
   label?: string;
 }) {
   return (
-    <div className="flex items-center gap-4 sticky bottom-0 bg-deep/95 backdrop-blur-sm py-4 border-t border-line/30">
-      <button
-        type="button"
-        onClick={onSave}
-        disabled={saving}
-        className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-      >
-        {saving
-          ? <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
-          : <span className="material-symbols-outlined text-[14px]">save</span>}
+    <div className="sticky bottom-0 z-10 -mx-4 mt-2 flex flex-col-reverse gap-2 border-t border-line/30 bg-canvas/95 px-4 py-3 backdrop-blur max-lg:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] sm:flex-row sm:items-center md:-mx-6 md:px-6">
+      <div role="status" aria-live="polite" className="min-w-0 text-[13px]">
+        {message && (
+          <span className="flex items-center gap-1.5 text-success">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden>check_circle</span>
+            {message}
+          </span>
+        )}
+        {error && (
+          <span role="alert" className="flex items-center gap-1.5 text-danger">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden>error</span>
+            {error}
+          </span>
+        )}
+      </div>
+      <Button onClick={onSave} loading={saving} icon="save" className="max-sm:w-full sm:ml-auto">
         {saving ? "Saving…" : label}
-      </button>
-      {message && (
-        <span className="tabular-nums text-[11px] text-green-400 flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">check_circle</span>
-          {message}
-        </span>
-      )}
-      {error && (
-        <span className="tabular-nums text-[11px] text-red-400 flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">error</span>
-          {error}
-        </span>
-      )}
+      </Button>
     </div>
   );
 }

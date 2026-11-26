@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSiteContent } from "@/components/SiteContentProvider";
+import { ActionMenu, Button, ToastProvider, cx } from "@/components/admin/ui";
 
 type NavItem = { href: string; label: string; icon: string };
 
@@ -46,6 +47,22 @@ const NAV: { group: string; items: NavItem[] }[] = [
 ];
 
 const ALL_ITEMS = NAV.flatMap((g) => g.items);
+
+// Primary destinations pinned to the phone bottom bar (everything else is under "Menu").
+const BOTTOM_NAV: NavItem[] = [
+  { href: "/admin", label: "Home", icon: "space_dashboard" },
+  { href: "/admin/orders", label: "Orders", icon: "receipt_long" },
+  { href: "/admin/pos", label: "POS", icon: "point_of_sale" },
+  { href: "/admin/products", label: "Products", icon: "inventory_2" },
+];
+
+// Trailing breadcrumb for create / edit sub-pages.
+function subPageLabel(pathname: string, base: string | undefined): string | null {
+  if (!base || pathname === base) return null;
+  const rest = pathname.slice(base.length).split("/").filter(Boolean);
+  if (rest[0] === "new") return "New";
+  return rest.length ? "Edit" : null;
+}
 const COLLAPSED_KEY = "admin-sidebar-collapsed";
 
 function isActive(pathname: string, href: string) {
@@ -104,8 +121,9 @@ function NavList({
                 key={item.href}
                 href={item.href}
                 onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
                 title={collapsed ? item.label : undefined}
-                className={`group relative flex items-center gap-3 rounded-md py-2 text-[13px] transition-colors ${
+                className={`ui-focus group relative flex items-center gap-3 rounded-md py-2.5 lg:py-2 text-[14px] lg:text-[13px] transition-colors ${
                   collapsed ? "justify-center px-2" : "px-2.5"
                 } ${active ? "bg-primary/10 text-fg font-medium" : "text-accent/80 hover:text-fg hover:bg-fg/[0.04]"}`}
               >
@@ -126,7 +144,7 @@ function NavList({
 }
 
 function SidebarFooter({ collapsed = false, onLogout }: { collapsed?: boolean; onLogout: () => void }) {
-  const row = `flex items-center gap-3 rounded-md py-2 text-[13px] text-accent/80 hover:text-fg hover:bg-fg/[0.04] transition-colors w-full text-left ${
+  const row = `ui-focus flex items-center gap-3 rounded-md py-2.5 lg:py-2 text-[14px] lg:text-[13px] text-accent/80 hover:text-fg hover:bg-fg/[0.04] transition-colors w-full text-left ${
     collapsed ? "justify-center px-2" : "px-2.5"
   }`;
   return (
@@ -166,6 +184,19 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     } catch {}
   }, []);
 
+  // Drawer: close on Escape, lock page scroll while open.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    const prev = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.documentElement.style.overflow = prev;
+    };
+  }, [menuOpen]);
+
   const toggleCollapsed = () =>
     setCollapsed((c) => {
       try {
@@ -184,22 +215,30 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }
 
   const current = ALL_ITEMS.filter((i) => isActive(pathname, i.href)).at(-1);
+  const subLabel = subPageLabel(pathname, current?.href);
   const today = new Date().toLocaleDateString("en-PH", {
     weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila",
   });
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-deep flex flex-col lg:flex-row">
+    <ToastProvider>
+    <a
+      href="#admin-main"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-[14px] focus:text-white"
+    >
+      Skip to content
+    </a>
+    <div className="min-h-dvh lg:h-screen lg:overflow-hidden bg-deep flex flex-col lg:flex-row">
       {/* Mobile drawer */}
       {menuOpen && (
         <>
           <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] lg:hidden" onClick={() => setMenuOpen(false)} />
-          <aside className="fixed top-0 left-0 z-50 h-full w-72 max-w-[85vw] bg-canvas border-r border-line/40 flex flex-col lg:hidden shadow-2xl">
+          <aside role="dialog" aria-modal="true" aria-label="Navigation menu" className="fixed top-0 left-0 z-50 h-dvh w-72 max-w-[85vw] bg-canvas border-r border-line/40 flex flex-col lg:hidden shadow-2xl pb-[env(safe-area-inset-bottom)]">
             <div className="flex items-center justify-between h-14 px-4 border-b border-line/30">
               <Brand />
               <button
                 onClick={() => setMenuOpen(false)}
-                className="w-8 h-8 flex items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
+                className="ui-focus w-11 h-11 -mr-2 rounded-md flex items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
                 aria-label="Close menu"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
@@ -224,17 +263,18 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
       <div className="flex-1 min-w-0 flex flex-col lg:h-full">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 h-14 flex-shrink-0 flex items-center gap-3 px-4 md:px-6 bg-canvas/85 backdrop-blur border-b border-line/30">
+        <header className="sticky top-0 z-30 h-14 flex-shrink-0 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 md:px-6 bg-canvas/90 backdrop-blur border-b border-line/30">
           <button
             onClick={() => setMenuOpen(true)}
-            className="lg:hidden w-8 h-8 -ml-1 flex items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
+            className="ui-focus lg:hidden w-11 h-11 -ml-2 rounded-md flex items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
             aria-label="Open menu"
+            aria-expanded={menuOpen}
           >
             <span className="material-symbols-outlined text-[20px]">menu</span>
           </button>
           <button
             onClick={toggleCollapsed}
-            className="hidden lg:flex w-8 h-8 -ml-2 items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
+            className="ui-focus hidden lg:flex w-8 h-8 -ml-2 rounded-md items-center justify-center text-accent/70 hover:text-fg hover:bg-fg/[0.05] transition-colors"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -243,42 +283,92 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <div className="lg:hidden">
             <Brand compact />
           </div>
-          <nav className="flex items-center gap-1.5 text-[13px] min-w-0" aria-label="Breadcrumb">
-            <Link href="/admin" className="text-accent/60 hover:text-fg transition-colors hidden sm:inline">
+          <nav className="flex items-center gap-1.5 text-[14px] min-w-0" aria-label="Breadcrumb">
+            <Link href="/admin" className="ui-focus rounded text-accent/60 hover:text-fg transition-colors hidden sm:inline">
               Admin
             </Link>
-            {current && current.href !== "/admin" && (
+            {current && (
               <>
-                <span className="material-symbols-outlined text-[16px] text-accent/40 hidden sm:inline">chevron_right</span>
-                <Link href={current.href} className="text-fg font-medium truncate hover:text-primary transition-colors">
-                  {current.label}
-                </Link>
+                <span className="material-symbols-outlined text-[16px] text-accent/40 hidden sm:inline" aria-hidden>chevron_right</span>
+                {subLabel ? (
+                  <Link href={current.href} className="ui-focus rounded text-accent/70 hover:text-fg transition-colors truncate">
+                    {current.label}
+                  </Link>
+                ) : (
+                  <span aria-current="page" className="text-fg font-medium truncate">{current.label}</span>
+                )}
               </>
             )}
-            {current?.href === "/admin" && (
+            {subLabel && (
               <>
-                <span className="material-symbols-outlined text-[16px] text-accent/40 hidden sm:inline">chevron_right</span>
-                <span className="text-fg font-medium">Dashboard</span>
+                <span className="material-symbols-outlined text-[16px] text-accent/40" aria-hidden>chevron_right</span>
+                <span aria-current="page" className="text-fg font-medium">{subLabel}</span>
               </>
             )}
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden md:inline-flex items-center gap-1.5 text-[12px] text-accent/60 px-2.5 h-8 rounded-md border border-line/30 tabular-nums">
-              <span className="material-symbols-outlined text-[15px]">calendar_today</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden>calendar_today</span>
               {today}
             </span>
-            <Link
-              href="/admin/orders/new"
-              className="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-            >
-              <span className="material-symbols-outlined text-[16px]">add</span>
+            <Button href="/admin/orders/new" size="sm" icon="add" className="max-sm:hidden">
               New order
-            </Link>
+            </Button>
+            <ActionMenu
+              label="Account menu"
+              icon="account_circle"
+              items={[
+                { label: "View store", icon: "open_in_new", href: "/" },
+                { label: "New order", icon: "add_shopping_cart", href: "/admin/orders/new" },
+                { label: "Log out", icon: "logout", onClick: logout, destructive: true },
+              ]}
+            />
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 p-4 md:p-6 lg:overflow-y-auto">{children}</main>
+        <main
+          id="admin-main"
+          tabIndex={-1}
+          className="flex-1 min-w-0 p-4 md:p-6 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-6 lg:overflow-y-auto focus:outline-none"
+        >
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+        </main>
       </div>
+
+      {/* Phone bottom navigation */}
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line/40 bg-canvas/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {BOTTOM_NAV.map((item) => {
+          const active = isActive(pathname, item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={cx(
+                "ui-focus flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors",
+                active ? "text-primary" : "text-accent/70 active:text-fg"
+              )}
+            >
+              <span className="material-symbols-outlined text-[22px]" aria-hidden>
+                {item.icon}
+              </span>
+              {item.label}
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          className="ui-focus flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-accent/70 transition-colors active:text-fg"
+        >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden>menu</span>
+          Menu
+        </button>
+      </nav>
     </div>
+    </ToastProvider>
   );
 }

@@ -1,4 +1,6 @@
+import { taxableValues } from "@/lib/taxable-only";
 import { notFound } from "next/navigation";
+import { activeSalePrice } from "@/lib/sale";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
@@ -14,7 +16,7 @@ import { HeartButton, WaitlistButton } from "./ProductActions";
 import ShareButtons from "./ShareButtons";
 
 const FIELDS =
-  "id, slug, name, price, sale_price, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
+  "id, slug, name, price, sale_price, sale_start, sale_end, stock, image, main_image, gallery_images, social_image, pre_order, sneak_peek, bundle_only, status, brand_id, brands, category_ids, max_purchase_enabled, max_purchase_limit";
 
 function mapProduct(p: Record<string, unknown>): StoreProduct {
   return {
@@ -22,7 +24,7 @@ function mapProduct(p: Record<string, unknown>): StoreProduct {
     slug: (p.slug as string | null) || (p.name as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
     name: p.name as string,
     price: p.price as number,
-    sale_price: (p.sale_price as number | null) ?? null,
+    sale_price: activeSalePrice(p),
     pre_order: (p.pre_order as boolean) ?? false,
     pre_order_note: (p.pre_order_note as string | null) ?? null,
     down_payment_required: (p.down_payment_required as boolean | null) ?? false,
@@ -59,6 +61,7 @@ async function getRecommended(brandId: string | null, excludeId: string): Promis
     .from("products")
     .select(FIELDS)
     .eq("status", "active")
+    .in("taxable", await taxableValues())
     .gt("stock", 0)
     .neq("id", excludeId)
     .order("sort_order", { ascending: true })
@@ -73,7 +76,7 @@ async function getRecommended(brandId: string | null, excludeId: string): Promis
 }
 
 const PRODUCT_SELECT =
-  "id, slug, name, sku, description, price, sale_price, stock, image, main_image, gallery_images, social_image, pre_order, pre_order_note, down_payment_required, down_payment_price, sneak_peek, sneak_peek_note, bundle_only, status, brand_id, brands, category_ids, tag_ids, max_purchase_enabled, max_purchase_limit";
+  "id, slug, name, sku, description, price, sale_price, sale_start, sale_end, stock, image, main_image, gallery_images, social_image, pre_order, pre_order_note, down_payment_required, down_payment_price, sneak_peek, sneak_peek_note, bundle_only, status, brand_id, brands, category_ids, tag_ids, max_purchase_enabled, max_purchase_limit";
 
 const nameToSlug = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -103,6 +106,7 @@ async function getProductBySlug(slug: string): Promise<Record<string, unknown> |
     .from("products")
     .select(PRODUCT_SELECT)
     .eq("slug", slug)
+    .in("taxable", await taxableValues())
     .maybeSingle();
 
   // Fallback: products where slug is not yet set — match by name-derived slug
@@ -110,7 +114,8 @@ async function getProductBySlug(slug: string): Promise<Record<string, unknown> |
     const { data: candidates } = await supabase
       .from("products")
       .select(PRODUCT_SELECT)
-      .is("slug", null);
+      .is("slug", null)
+      .in("taxable", await taxableValues());
 
     data =
       (candidates ?? []).find(

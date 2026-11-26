@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { Taxonomy, TaxonomyType } from "@/lib/supabase";
-import { SkeletonRows } from "@/components/Skeleton";
+import {
+  ActionMenu, Alert, Button, ConfirmDialog, EmptyState, ErrorState, Input, Modal, PageHeader,
+  SkeletonRows, Textarea, useToast, cx,
+} from "@/components/admin/ui";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -20,38 +23,49 @@ const EMPTY_FORM = { name: "", slug: "", description: "" };
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AdminTaxonomyPage() {
+  const toast = useToast();
   const [activeType, setActiveType] = useState<TaxonomyType>("brand");
   const [items, setItems] = useState<Taxonomy[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [modal, setModal] = useState<"new" | Taxonomy | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [initial, setInitial] = useState(EMPTY_FORM);
   const [slugTouched, setSlugTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Taxonomy | null>(null);
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; slug?: string }>({});
 
   const fetch$ = async (type: TaxonomyType) => {
     setLoading(true);
-    const res = await fetch(`/api/admin/taxonomy?type=${type}`);
-    if (res.ok) setItems(await res.json());
+    setLoadError(false);
+    try {
+      const res = await fetch(`/api/admin/taxonomy?type=${type}`);
+      if (res.ok) setItems(await res.json());
+      else setLoadError(true);
+    } catch {
+      setLoadError(true);
+    }
     setLoading(false);
   };
 
   useEffect(() => { fetch$(activeType); }, [activeType]);
 
-  const openNew = () => {
-    setForm(EMPTY_FORM);
-    setSlugTouched(false);
+  const openWith = (f: typeof EMPTY_FORM, touched: boolean, m: "new" | Taxonomy) => {
+    setForm(f);
+    setInitial(f);
+    setSlugTouched(touched);
     setFormError("");
-    setModal("new");
+    setFieldErrors({});
+    setModal(m);
   };
 
-  const openEdit = (item: Taxonomy) => {
-    setForm({ name: item.name, slug: item.slug, description: item.description ?? "" });
-    setSlugTouched(true);
-    setFormError("");
-    setModal(item);
-  };
+  const openNew = () => openWith(EMPTY_FORM, false, "new");
+
+  const openEdit = (item: Taxonomy) =>
+    openWith({ name: item.name, slug: item.slug, description: item.description ?? "" }, true, item);
 
   const closeModal = () => setModal(null);
 
@@ -63,9 +77,16 @@ export default function AdminTaxonomyPage() {
     }));
   };
 
+  const dirty =
+    modal !== null &&
+    (form.name !== initial.name || form.slug !== initial.slug || form.description !== initial.description);
+
   const handleSave = async () => {
-    if (!form.name.trim()) { setFormError("Name is required."); return; }
-    if (!form.slug.trim()) { setFormError("Slug is required."); return; }
+    const errs: { name?: string; slug?: string } = {};
+    if (!form.name.trim()) errs.name = "Name is required.";
+    if (!form.slug.trim()) errs.slug = "Slug is required.";
+    setFieldErrors(errs);
+    if (errs.name || errs.slug) return;
     setSaving(true);
     setFormError("");
     try {
@@ -86,6 +107,7 @@ export default function AdminTaxonomyPage() {
       }
       await fetch$(activeType);
       closeModal();
+      toast.success(isEdit ? "Entry updated." : "Entry added.");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -94,11 +116,20 @@ export default function AdminTaxonomyPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Delete this entry? This cannot be undone.")) return;
     setDeleting(id);
-    const res = await fetch(`/api/admin/taxonomy/${id}`, { method: "DELETE" });
-    if (res.ok) setItems((prev) => prev.filter((x) => x.id !== id));
+    try {
+      const res = await fetch(`/api/admin/taxonomy/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setItems((prev) => prev.filter((x) => x.id !== id));
+        toast.success("Entry deleted.");
+      } else {
+        toast.error("Could not delete this entry.");
+      }
+    } catch {
+      toast.error("Could not delete this entry.");
+    }
     setDeleting(null);
+    setToDelete(null);
   };
 
   const formatDate = (iso: string) =>
@@ -107,214 +138,174 @@ export default function AdminTaxonomyPage() {
     });
 
   const activeTab = TABS.find((t) => t.type === activeType)!;
+  const singular = activeTab.label.replace(/s$/, "");
+  const rowActions = (item: Taxonomy) => [
+    { label: "Delete", icon: "delete", destructive: true, onClick: () => setToDelete(item), disabled: deleting === item.id },
+  ];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">
-            Taxonomy
-          </h1>
-        </div>
-        <button
-          onClick={openNew}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-        >
-          <span className="material-symbols-outlined text-[16px]">add</span>
-          Add {activeTab.label.replace(/s$/, "")}
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        title="Taxonomy"
+        description="Brands, categories and tags used to organise products."
+        actions={<Button icon="add" onClick={openNew}>Add {singular}</Button>}
+      />
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-line/30">
-        {TABS.map((tab) => (
-          <button
-            key={tab.type}
-            onClick={() => setActiveType(tab.type)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 tabular-nums text-[11px] transition-colors border-b-2 -mb-px font-medium rounded-none ${
-              activeType === tab.type
-                ? "text-primary border-primary"
-                : "text-accent/60 border-transparent hover:text-fg"
-            }`}
-          >
-            <span className="material-symbols-outlined text-[14px]">{tab.icon}</span>
-            {tab.label}
-            {!loading && (
-              <span className="ml-1 tabular-nums text-[10px] text-accent/50">
-                {activeType === tab.type ? items.length : ""}
-              </span>
-            )}
-          </button>
-        ))}
+      <div role="tablist" aria-label="Taxonomy type" className="mb-4 flex items-center gap-1 overflow-x-auto border-b border-line/30">
+        {TABS.map((tab) => {
+          const active = activeType === tab.type;
+          return (
+            <button
+              key={tab.type}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveType(tab.type)}
+              className={cx(
+                "ui-focus -mb-px flex min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 text-[14px] font-medium transition-colors",
+                active ? "border-primary text-primary" : "border-transparent text-accent/70 hover:text-fg"
+              )}
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden>{tab.icon}</span>
+              {tab.label}
+              {active && !loading && <span className="tabular-nums text-[12px] text-accent/60">({items.length})</span>}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Table */}
       {loading ? (
         <SkeletonRows />
+      ) : loadError ? (
+        <ErrorState title={`Could not load ${activeTab.label.toLowerCase()}`} onRetry={() => fetch$(activeType)} />
       ) : items.length === 0 ? (
-        <div className="text-center py-12 tabular-nums text-[12px] text-accent/50">
-          No {activeTab.label.toLowerCase()} yet. Add one above.
-        </div>
+        <EmptyState
+          icon={activeTab.icon}
+          title={`No ${activeTab.label.toLowerCase()} yet`}
+          description={`Add your first ${singular.toLowerCase()} to get started.`}
+          action={<Button icon="add" onClick={openNew}>Add {singular}</Button>}
+        />
       ) : (
         <>
-          {/* ── Mobile cards (hidden on md+) ── */}
-          <div className="md:hidden space-y-2">
+          {/* Phones: cards */}
+          <ul className="space-y-2 md:hidden">
             {items.map((item) => (
-              <div key={item.id} className="bg-panel border border-line/20 px-4 py-3 space-y-1 rounded-lg">
-                {/* Row 1: name */}
-                <p className="font-bold text-[13px] text-fg">{item.name}</p>
-
-                {/* Row 2: slug | date */}
-                <p className="tabular-nums text-[11px] text-accent/60 flex items-center gap-1.5">
-                  <span className="truncate">{item.slug}</span>
-                  <span className="text-line/60 flex-shrink-0">|</span>
-                  <span className="flex-shrink-0">{formatDate(item.created_at)}</span>
-                </p>
-
-                {/* Row 3: description | pencil | trash */}
-                <div className="flex items-center gap-2">
-                  <p className="tabular-nums text-[11px] text-accent/50 flex-1 truncate">
-                    {item.description || "—"}
-                  </p>
-                  <button onClick={() => openEdit(item)} className="text-accent/50 hover:text-primary transition-colors flex-shrink-0" title="Edit">
-                    <span className="material-symbols-outlined text-[16px]">edit</span>
-                  </button>
-                  <button onClick={() => handleDelete(item.id)} disabled={deleting === item.id} className="text-accent/50 hover:text-red-500 transition-colors flex-shrink-0 disabled:opacity-40" title="Delete">
-                    <span className="material-symbols-outlined text-[16px]">delete</span>
-                  </button>
+              <li key={item.id} className="rounded-lg border border-line/30 bg-panel p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-semibold text-fg">{item.name}</p>
+                    <p className="ui-helper mt-0.5 flex items-center gap-1.5">
+                      <span className="truncate">{item.slug}</span>
+                      <span aria-hidden>·</span>
+                      <span className="shrink-0">{formatDate(item.created_at)}</span>
+                    </p>
+                  </div>
+                  <div className="-mr-1 -mt-1 flex shrink-0 items-center">
+                    <Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}>Edit</Button>
+                    <ActionMenu label={`More actions for ${item.name}`} items={rowActions(item)} />
+                  </div>
                 </div>
-              </div>
+                {item.description && <p className="mt-2 text-[13px] text-accent/80">{item.description}</p>}
+              </li>
             ))}
-          </div>
+          </ul>
 
-          {/* ── Desktop table (hidden below md) ── */}
-          <table className="hidden md:table w-full border-collapse">
-            <thead>
-              <tr className="border-b border-line/40">
-                {["Name", "Slug", "Description", "Date", ""].map((h) => (
-                  <th key={h} className="text-left tabular-nums text-[10px] uppercase text-accent/60 px-3 py-3 tracking-wider font-medium">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} className="border-b border-line/15 hover:bg-panel transition-colors">
-                  <td className="px-3 py-3 font-bold text-[13px] text-fg">{item.name}</td>
-                  <td className="px-3 py-3 tabular-nums text-[12px] text-accent/70">{item.slug}</td>
-                  <td className="px-3 py-3 tabular-nums text-[12px] text-accent/60 max-w-[240px] truncate">{item.description ?? <span className="text-accent/40">—</span>}</td>
-                  <td className="px-3 py-3 tabular-nums text-[11px] text-accent/50 whitespace-nowrap">{formatDate(item.created_at)}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => openEdit(item)} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-primary hover:text-primary transition-colors" title="Edit">
-                        <span className="material-symbols-outlined text-[13px]">edit</span>
-                      </button>
-                      <button onClick={() => handleDelete(item.id)} disabled={deleting === item.id} className="w-7 h-7 flex items-center justify-center border border-line/40 text-accent/70 hover:border-red-500 hover:text-red-500 transition-colors disabled:opacity-40" title="Delete">
-                        <span className="material-symbols-outlined text-[13px]">delete</span>
-                      </button>
-                    </div>
-                  </td>
+          {/* Tablet+: table */}
+          <div className="hidden overflow-x-auto rounded-lg border border-line/30 bg-panel md:block">
+            <table className="w-full border-collapse text-left">
+              <caption className="sr-only">{activeTab.label}</caption>
+              <thead>
+                <tr className="border-b border-line/30">
+                  {["Name", "Slug", "Description", "Created"].map((h) => (
+                    <th key={h} scope="col" className="px-3 py-2.5 text-[13px] font-medium text-accent/70">{h}</th>
+                  ))}
+                  <th scope="col" className="px-3 py-2.5 text-right text-[13px] font-medium text-accent/70">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id} className="border-b border-line/15 last:border-0 hover:bg-fg/[0.03]">
+                    <td className="px-3 py-2 text-[14px] font-semibold text-fg">{item.name}</td>
+                    <td className="px-3 py-2 text-[13px] text-accent/80">{item.slug}</td>
+                    <td className="max-w-[260px] truncate px-3 py-2 text-[13px] text-accent/70">{item.description || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[13px] text-accent/70">{formatDate(item.created_at)}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}>Edit</Button>
+                        <ActionMenu label={`More actions for ${item.name}`} items={rowActions(item)} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 
-      {/* Modal */}
-      {modal !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/85 backdrop-blur-sm"
-          onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+      <Modal
+        open={modal !== null}
+        onClose={closeModal}
+        title={modal === "new" ? `Add ${singular}` : `Edit ${singular.toLowerCase()}`}
+        dirty={dirty}
+        footer={
+          <>
+            <Button variant="outline" onClick={closeModal} className="max-sm:w-full">Cancel</Button>
+            <Button onClick={handleSave} loading={saving} className="max-sm:w-full">
+              {saving ? "Saving…" : modal === "new" ? "Add" : "Save"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => { e.preventDefault(); handleSave(); }}
+          noValidate
         >
-          <div className="w-full max-w-md bg-canvas border border-line/50 rounded-lg">
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-line/30">
-              <div>
-                <p className="tabular-nums text-[10px] text-primary uppercase mb-0.5 tracking-wider font-medium">
-                  {activeTab.label}
-                </p>
-                <h2 className="font-bold text-[17px] text-fg font-medium">
-                  {modal === "new" ? `Add ${activeTab.label.replace(/s$/, "")}` : "Edit Entry"}
-                </h2>
-              </div>
-              <button onClick={closeModal} className="text-accent/60 hover:text-primary transition-colors">
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
+          <Input
+            label="Name"
+            required
+            autoFocus
+            value={form.name}
+            error={fieldErrors.name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={`e.g. ${activeType === "brand" ? "Takara Tomy" : activeType === "category" ? "Burst Series" : "limited"}`}
+          />
+          <Input
+            label="Slug"
+            required
+            value={form.slug}
+            error={fieldErrors.slug}
+            helper="Used in the URL. Generated from the name until you edit it."
+            onChange={(e) => {
+              setSlugTouched(true);
+              setForm((prev) => ({ ...prev, slug: toSlug(e.target.value) }));
+            }}
+            placeholder="auto-generated from name"
+          />
+          <Textarea
+            label="Description"
+            value={form.description}
+            onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+            rows={3}
+            placeholder="Optional description…"
+          />
+          {formError && <Alert tone="danger">{formError}</Alert>}
+          <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
+        </form>
+      </Modal>
 
-            {/* Body */}
-            <div className="px-6 py-5 space-y-4">
-              <div>
-                <label className="block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium">
-                  Name <span className="text-red-400">*</span>
-                </label>
-                <input
-                  autoFocus
-                  value={form.name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={`e.g. ${activeType === "brand" ? "Takara Tomy" : activeType === "category" ? "Burst Series" : "limited"}`}
-                  className="w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 focus:ring-2 focus:ring-primary/20"
-                />
-              </div>
-
-              <div>
-                <label className="block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium">
-                  Slug <span className="text-red-400">*</span>
-                </label>
-                <input
-                  value={form.slug}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setForm((prev) => ({ ...prev, slug: toSlug(e.target.value) }));
-                  }}
-                  placeholder="auto-generated from name"
-                  className="w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 focus:ring-2 focus:ring-primary/20"
-                />
-              </div>
-
-              <div>
-                <label className="block tabular-nums text-[10px] uppercase text-accent/60 mb-1.5 tracking-wider font-medium">
-                  Description
-                </label>
-                <textarea
-                  value={form.description}
-                  onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-                  rows={3}
-                  placeholder="Optional description…"
-                  className="w-full bg-fg/[0.05] border border-line text-fg tabular-nums text-[13px] px-4 py-2.5 focus:outline-none focus:border-primary transition-colors placeholder:text-accent/40 resize-none focus:ring-2 focus:ring-primary/20"
-                />
-              </div>
-
-              {formError && (
-                <p className="flex items-center gap-1.5 tabular-nums text-[12px] text-red-400">
-                  <span className="material-symbols-outlined text-[14px]">error</span>
-                  {formError}
-                </p>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex gap-3 px-6 py-4 border-t border-line/30">
-              <button
-                onClick={closeModal}
-                className="flex-1 py-2.5 border border-line/50 text-accent/70 tabular-nums text-[11px] hover:border-accent/40 hover:text-accent transition-colors font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 py-2.5 bg-primary text-white tabular-nums text-[11px] hover:bg-primary/90 transition-all disabled:opacity-50 font-medium shadow-sm"
-              >
-                {saving ? "Saving…" : modal === "new" ? "Add" : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={toDelete !== null}
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => toDelete && handleDelete(toDelete.id)}
+        title={`Delete ${toDelete?.name ?? "entry"}?`}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        loading={deleting !== null}
+      />
     </div>
   );
 }

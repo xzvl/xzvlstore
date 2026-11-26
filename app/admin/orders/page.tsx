@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { Order, OrderStatus } from "@/lib/supabase";
@@ -10,7 +9,24 @@ import { OrderQuickEditModal } from "./_quick-edit";
 import { ORDERS_FILTER_KEY } from "./_form";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import { withHttps } from "@/lib/url";
-import { SkeletonRows } from "@/components/Skeleton";
+import { itemIsTaxable } from "@/lib/taxable-items";
+import {
+  ActionMenu,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  PageHeader,
+  PageToolbar,
+  SkeletonRows,
+  StatCard,
+  StatusBadge,
+  cx,
+  inputClass,
+  useToast,
+} from "@/components/admin/ui";
+import type { Tone } from "@/components/admin/ui";
 
 const STATUS_TABS: { value: string; label: string; icon: string }[] = [
   { value: "default", label: "Default", icon: "inbox" },
@@ -35,17 +51,29 @@ const BADGE_STATUSES = new Set<string>(DEFAULT_TAB_STATUSES);
 const matchesTab = (status: OrderStatus, tab: string) =>
   tab === "all" ? true : tab === "default" ? DEFAULT_TAB_STATUSES.includes(status) : status === tab;
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
-  "pre-order": "text-purple-400 border-purple-400/30 bg-purple-400/10",
-  "hold pre-order": "text-fuchsia-400 border-fuchsia-400/30 bg-fuchsia-400/10",
-  processing: "text-orange-400 border-orange-400/30 bg-orange-400/10",
-  confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
-  shipped: "text-cyan-400 border-cyan-400/30 bg-cyan-400/10",
-  completed: "text-emerald-400 border-emerald-400/30 bg-emerald-400/10",
-  cancelled: "text-accent/60 border-accent/20 bg-accent/5",
-  refunded: "text-accent/60 border-accent/20 bg-accent/5",
+const STATUS_TONES: Record<string, Tone> = {
+  pending: "warning",
+  "pre-order": "primary",
+  "hold pre-order": "info",
+  processing: "warning",
+  confirmed: "info",
+  shipped: "info",
+  completed: "success",
+  cancelled: "neutral",
+  refunded: "neutral",
 };
+
+const STATUS_ICONS: Record<string, string> = Object.fromEntries(STATUS_TABS.map((t) => [t.value, t.icon]));
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function OrderStatusBadge({ status }: { status: string }) {
+  return (
+    <StatusBadge tone={STATUS_TONES[status] ?? "neutral"} icon={STATUS_ICONS[status]}>
+      {cap(status)}
+    </StatusBadge>
+  );
+}
 
 const ALL_STATUSES: OrderStatus[] = ["pending", "pre-order", "hold pre-order", "processing", "confirmed", "shipped", "completed", "cancelled", "refunded"];
 
@@ -78,18 +106,14 @@ type Customer = {
 // Highlight for orders placed by a banned (red) or flaker (yellow) account.
 // Banned wins when an account is both.
 const ACCOUNT_FLAG_STYLES = {
-  blocked: { card: "border-red-500/50 bg-red-500/10", tag: "border-red-500/40 bg-red-500/10 text-red-400", label: "banned" },
-  flaker: { card: "border-yellow-400/50 bg-yellow-400/10", tag: "border-yellow-400/40 bg-yellow-400/10 text-yellow-400", label: "flaker" },
+  blocked: { card: "border-danger/50 bg-danger/10", tone: "danger" as Tone, icon: "block", label: "Banned" },
+  flaker: { card: "border-warning/50 bg-warning/10", tone: "warning" as Tone, icon: "flag", label: "Flaker" },
 } as const;
 
 function AccountFlagTag({ flag }: { flag: keyof typeof ACCOUNT_FLAG_STYLES | null }) {
   if (!flag) return null;
   const s = ACCOUNT_FLAG_STYLES[flag];
-  return (
-    <span className={`tabular-nums text-[9px] uppercase border px-1.5 py-px flex-shrink-0 tracking-wider font-medium rounded ${s.tag}`}>
-      {s.label}
-    </span>
-  );
+  return <StatusBadge tone={s.tone} icon={s.icon} className="shrink-0">{s.label}</StatusBadge>;
 }
 
 // ─── Date filter helpers ──────────────────────────────────────────────────────
@@ -131,105 +155,31 @@ function resolveDateRange(dateFilter: string, dateFrom: string, dateTo: string):
   return null;
 }
 
-// ─── Combobox filters ─────────────────────────────────────────────────────────
+// ─── Combobox filter ──────────────────────────────────────────────────────────
 
-function ProductFilterCombobox({
-  names,
-  selected,
-  onSelect,
-}: {
-  names: string[];
-  selected: string;
-  onSelect: (name: string | null) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  const filtered = query.trim()
-    ? names.filter((n) => n.toLowerCase().includes(query.toLowerCase()))
-    : names;
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  if (selected) {
-    return (
-      <div className="flex items-center gap-2 bg-deep border border-primary/40 px-3 py-1.5 min-w-[220px] rounded-md">
-        <span className="tabular-nums text-[12px] text-fg flex-1 truncate">{selected}</span>
-        <button
-          type="button"
-          onClick={() => { onSelect(null); setQuery(""); }}
-          className="flex-shrink-0 text-accent/60 hover:text-primary transition-colors"
-        >
-          <span className="material-symbols-outlined text-[15px]">close</span>
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div ref={ref} className="relative min-w-[220px]">
-      <div className="flex items-center gap-2 bg-deep border border-line focus-within:border-primary transition-colors px-3 rounded-md">
-        <span className="material-symbols-outlined text-accent/50 text-[15px] flex-shrink-0">search</span>
-        <input
-          type="text"
-          placeholder="Search product…"
-          value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          className="flex-1 bg-transparent text-fg tabular-nums text-[12px] py-1.5 focus:outline-none placeholder:text-accent/40"
-        />
-      </div>
-      {open && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[200px] overflow-y-auto shadow-xl shadow-black/60 rounded-lg">
-          {filtered.length === 0 ? (
-            <div className="px-3 py-4 tabular-nums text-[11px] text-accent/50 text-center">No products found.</div>
-          ) : (
-            filtered.map((name) => (
-              <button
-                key={name}
-                type="button"
-                onClick={() => { onSelect(name); setQuery(""); setOpen(false); }}
-                className="w-full text-left px-3 py-2.5 tabular-nums text-[12px] text-fg hover:bg-fg/[0.06] border-b border-line/10 transition-colors truncate"
-              >
-                {name}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CustomerFilterCombobox({
-  customers,
+/** Type-ahead filter: shows a chip with a clear button once something is picked. */
+function FilterCombobox({
+  options,
   selectedId,
   onSelect,
+  label,
+  placeholder,
+  emptyText,
 }: {
-  customers: Customer[];
+  options: { id: string; label: string; hint?: string }[];
   selectedId: string;
   onSelect: (id: string | null) => void;
+  label: string;
+  placeholder: string;
+  emptyText: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const selected = customers.find((c) => c.id === selectedId) ?? null;
-  const displayName = (c: Customer) => [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email;
-
-  const filtered = query.trim()
-    ? customers.filter((c) => {
-        const q = query.toLowerCase();
-        return displayName(c).toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
-      })
-    : customers;
+  const selected = options.find((o) => o.id === selectedId) ?? null;
+  const q = query.trim().toLowerCase();
+  const filtered = q ? options.filter((o) => o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q)) : options;
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -241,45 +191,38 @@ function CustomerFilterCombobox({
 
   if (selected) {
     return (
-      <div className="flex items-center gap-2 bg-deep border border-primary/40 px-3 py-1.5 min-w-[220px] rounded-md">
-        <span className="tabular-nums text-[12px] text-fg flex-1 truncate">{displayName(selected)}</span>
-        <button
-          type="button"
-          onClick={() => { onSelect(null); setQuery(""); }}
-          className="flex-shrink-0 text-accent/60 hover:text-primary transition-colors"
-        >
-          <span className="material-symbols-outlined text-[15px]">close</span>
-        </button>
+      <div className="flex h-11 w-full items-center gap-1 rounded-md border border-primary/40 bg-fg/[0.04] pl-3 pr-1 sm:h-9 sm:w-64">
+        <span className="min-w-0 flex-1 truncate text-[14px] text-fg" title={selected.label}>{selected.label}</span>
+        <IconButton icon="close" label={`Clear ${label.toLowerCase()} filter`} onClick={() => { onSelect(null); setQuery(""); }} />
       </div>
     );
   }
 
   return (
-    <div ref={ref} className="relative min-w-[220px]">
-      <div className="flex items-center gap-2 bg-deep border border-line focus-within:border-primary transition-colors px-3 rounded-md">
-        <span className="material-symbols-outlined text-accent/50 text-[15px] flex-shrink-0">search</span>
-        <input
-          type="text"
-          placeholder="Filter by registered customer"
-          value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          className="flex-1 bg-transparent text-fg tabular-nums text-[12px] py-1.5 focus:outline-none placeholder:text-accent/40"
-        />
-      </div>
+    <div ref={ref} className="relative w-full sm:w-64" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-accent/50" aria-hidden>search</span>
+      <input
+        type="text"
+        aria-label={label}
+        placeholder={placeholder}
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        className={cx(inputClass, "pl-10")}
+      />
       {open && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-px bg-panel border border-line max-h-[200px] overflow-y-auto shadow-xl shadow-black/60 rounded-lg">
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-lg border border-line/40 bg-panel shadow-xl">
           {filtered.length === 0 ? (
-            <div className="px-3 py-4 tabular-nums text-[11px] text-accent/50 text-center">No customers found.</div>
+            <p className="px-3 py-4 text-center text-[13px] text-accent/60">{emptyText}</p>
           ) : (
-            filtered.map((c) => (
+            filtered.map((o) => (
               <button
-                key={c.id}
+                key={o.id}
                 type="button"
-                onClick={() => { onSelect(c.id); setQuery(""); setOpen(false); }}
-                className="w-full text-left px-3 py-2.5 tabular-nums text-[12px] text-fg hover:bg-fg/[0.06] border-b border-line/10 transition-colors truncate"
+                onClick={() => { onSelect(o.id); setQuery(""); setOpen(false); }}
+                className="ui-focus block min-h-11 w-full truncate border-b border-line/10 px-3 py-2 text-left text-[14px] text-fg transition-colors hover:bg-fg/[0.06]"
               >
-                {displayName(c)}
+                {o.label}
               </button>
             ))
           )}
@@ -294,23 +237,20 @@ function CustomerFilterCombobox({
 function OrderTotalInline({ order }: { order: Order }) {
   const downPayment = order.down_payment ?? 0;
   if (downPayment <= 0 || order.status === "completed") {
-    return (
-      <span className="tabular-nums text-[13px] text-primary font-bold">
-        ₱{order.estimated_total.toLocaleString()}
-      </span>
-    );
+    return <span className="text-[15px] font-bold tabular-nums text-primary">₱{order.estimated_total.toLocaleString()}</span>;
   }
   const remaining = Math.max(0, order.estimated_total - downPayment);
   return (
     <div className="leading-tight">
       <div className="flex items-center gap-1.5">
-        <span className="tabular-nums text-[10px] text-accent/60 line-through">₱{order.estimated_total.toLocaleString()}</span>
-        <span className="tabular-nums text-[13px] text-primary font-bold">₱{remaining.toLocaleString()}</span>
+        <span className="text-[12px] tabular-nums text-accent/60 line-through">₱{order.estimated_total.toLocaleString()}</span>
+        <span className="text-[15px] font-bold tabular-nums text-primary">₱{remaining.toLocaleString()}</span>
       </div>
-      <p className="tabular-nums text-[9px] text-accent/50">DP ₱{downPayment.toLocaleString()} paid</p>
+      <p className="text-[12px] tabular-nums text-accent/60">DP ₱{downPayment.toLocaleString()} paid</p>
     </div>
   );
 }
+
 
 function stripPhonePrefix(phone: string): string {
   const p = phone.trim();
@@ -398,17 +338,7 @@ Once your payment has been confirmed, we'll pack and ship your order right away.
 Thank you for your support!`;
 }
 
-function CopyIconButton({
-  text,
-  className = "",
-  title = "Copy",
-  size = 14,
-}: {
-  text: string;
-  className?: string;
-  title?: string;
-  size?: number;
-}) {
+function CopyIconButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async (e: React.MouseEvent) => {
@@ -421,16 +351,7 @@ function CopyIconButton({
     } catch {}
   };
 
-  return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      title={title}
-      className={`text-accent/50 hover:text-primary transition-colors flex-shrink-0 ${className}`}
-    >
-      <span className="material-symbols-outlined" style={{ fontSize: size }}>{copied ? "check" : "content_copy"}</span>
-    </button>
-  );
+  return <IconButton icon={copied ? "check" : "content_copy"} label={copied ? "Copied" : label} onClick={handleCopy} className="shrink-0 max-sm:-my-2" />;
 }
 
 function CopyTextButton({ text, label }: { text: string; label: string }) {
@@ -447,34 +368,29 @@ function CopyTextButton({ text, label }: { text: string; label: string }) {
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/40 text-primary tabular-nums text-[10px] uppercase hover:bg-primary/20 transition-colors tracking-wider font-medium"
-    >
-      <span className="material-symbols-outlined text-[13px]">{copied ? "check" : "content_copy"}</span>
+    <Button variant="outline" size="sm" icon={copied ? "check" : "content_copy"} onClick={handleCopy} className="flex-1">
       {copied ? "Copied" : label}
-    </button>
+    </Button>
   );
 }
 
 function ItemThumb({ src, alt }: { src?: string | null; alt: string }) {
   return (
-    <div className="w-[30px] h-[30px] relative bg-deep border border-line/20 overflow-hidden flex-shrink-0 rounded-md">
+    <div className="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md border border-line/20 bg-deep">
       {src ? (
         <Image
           src={sizedImageUrl(src, "small") ?? src}
           alt={alt}
           fill
-          sizes="30px"
+          sizes="40px"
           className="object-cover"
           onError={(e) => {
             if (e.currentTarget.src !== src) e.currentTarget.src = src;
           }}
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <span className="material-symbols-outlined text-[13px] text-accent/40">image</span>
+        <div className="flex h-full w-full items-center justify-center">
+          <span className="material-symbols-outlined text-[16px] text-accent/40" aria-hidden>image</span>
         </div>
       )}
     </div>
@@ -489,7 +405,7 @@ function CustomerNameLink({ order, facebookUrl }: { order: Order; facebookUrl?: 
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}
-        className="hover:text-primary hover:underline underline-offset-2 transition-colors"
+        className="ui-focus rounded underline-offset-2 transition-colors hover:text-primary hover:underline"
       >
         {order.name}
       </a>
@@ -498,11 +414,24 @@ function CustomerNameLink({ order, facebookUrl }: { order: Order; facebookUrl?: 
   return <>{order.name}</>;
 }
 
+function Detail({ label, value, copy }: { label: string; value: React.ReactNode; copy?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1 text-[12px] text-accent/70">
+        {label}
+        {copy && <CopyIconButton text={copy} label={`Copy ${label.toLowerCase()}`} />}
+      </dt>
+      <dd className="break-words text-[14px] tabular-nums text-fg">{value}</dd>
+    </div>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 function AdminOrdersPageInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const toast = useToast();
 
   // Local mirror of the query string, seeded from the URL on mount.
   //
@@ -547,25 +476,45 @@ function AdminOrdersPageInner() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [allProductNames, setAllProductNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [quickEdit, setQuickEdit] = useState<Order | null>(null);
 
   // All orders are loaded once and the status tab filters client-side, so the
   // tab count badges and the Default (multi-status) tab share one data set.
+  // "Show only taxable products": non-taxable items are left out of the product total.
+  const [taxInfo, setTaxInfo] = useState<{ on: boolean; byId: Map<string, boolean> }>({ on: false, byId: new Map() });
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/admin/site-content", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+      fetch("/api/admin/products", { cache: "no-store" }).then((r) => r.json()).catch(() => []),
+    ]).then(([sc, prods]) => {
+      const list: { id: string; taxable?: boolean }[] = Array.isArray(prods) ? prods : [];
+      setTaxInfo({ on: sc?.maintenance?.taxableOnly === true, byId: new Map(list.map((p) => [p.id, p.taxable === true])) });
+    });
+  }, []);
+
   const fetchOrders = async () => {
     setLoading(true);
-    const res = await fetch("/api/admin/orders", { cache: "no-store" });
-    if (res.ok) {
-      const data: Order[] = await res.json();
-      setOrders(data);
-      const names = Array.from(
-        new Set(data.flatMap((o) => o.items.map((it) => it.product)).filter(Boolean))
-      ).sort();
-      setAllProductNames(names);
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/admin/orders", { cache: "no-store" });
+      if (res.ok) {
+        const data: Order[] = await res.json();
+        setOrders(data);
+        const names = Array.from(
+          new Set(data.flatMap((o) => o.items.map((it) => it.product)).filter(Boolean))
+        ).sort();
+        setAllProductNames(names);
+      } else {
+        setLoadError("The orders could not be loaded.");
+      }
+    } catch {
+      setLoadError("The orders could not be loaded. Check your connection.");
     }
     setLoading(false);
   };
@@ -591,28 +540,51 @@ function AdminOrdersPageInner() {
 
   const updateStatus = async (id: string, newStatus: OrderStatus) => {
     setUpdating(id);
-    const res = await fetch(`/api/admin/orders/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: newStatus }),
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      setOrders(prev => prev.map(o => (o.id === id ? updated : o)));
-      fetchStats();
+    try {
+      const res = await fetch(`/api/admin/orders/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setOrders(prev => prev.map(o => (o.id === id ? updated : o)));
+        fetchStats();
+        toast.success(`Status changed to ${cap(newStatus)}.`);
+      } else {
+        toast.error("Couldn't update the status.");
+      }
+    } catch {
+      toast.error("Couldn't update the status.");
     }
     setUpdating(null);
   };
 
   const deleteOrder = async (id: string) => {
     setDeleting(id);
-    const res = await fetch(`/api/admin/orders/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setOrders(prev => prev.filter(o => o.id !== id));
-      fetchStats();
+    try {
+      const res = await fetch(`/api/admin/orders/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setOrders(prev => prev.filter(o => o.id !== id));
+        fetchStats();
+        toast.success("Order deleted.");
+      } else {
+        toast.error("Couldn't delete the order.");
+      }
+    } catch {
+      toast.error("Couldn't delete the order.");
     }
     setDeleting(null);
     setConfirmDelete(null);
+  };
+
+  const copyToClipboard = async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(done);
+    } catch {
+      toast.error("Couldn't copy to the clipboard.");
+    }
   };
 
   const formatDate = (iso: string) =>
@@ -644,7 +616,7 @@ function AdminOrdersPageInner() {
   const filteredProductStats = productFilter !== "all"
     ? visibleOrders.reduce(
         (acc, o) => {
-          const matched = o.items.filter((it) => it.product === productFilter);
+          const matched = o.items.filter((it) => it.product === productFilter && (!taxInfo.on || itemIsTaxable(it, taxInfo.byId)));
           return {
             qty: acc.qty + matched.reduce((s, it) => s + it.qty, 0),
             total: acc.total + matched.reduce((s, it) => s + it.subtotal, 0),
@@ -654,72 +626,67 @@ function AdminOrdersPageInner() {
       )
     : null;
 
+  const customerName = (c: Customer) => [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email;
+  const customerOptions = useMemo(
+    () => customers.map((c) => ({ id: c.id, label: customerName(c), hint: c.email })),
+    [customers]
+  );
+  const productOptions = useMemo(() => allProductNames.map((n) => ({ id: n, label: n })), [allProductNames]);
+
+  const activeTab = STATUS_TABS.find((t) => t.value === status);
+  const hasRemaining = (o: Order) => (o.down_payment ?? 0) > 0 && o.status !== "completed";
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="font-semibold text-fg text-[22px] tracking-tight">Orders</h1>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => setExportOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-1 bg-panel border border-line text-fg tabular-nums text-[11px] hover:border-primary hover:text-primary transition-colors font-medium rounded-lg"
-          >
-            <span className="material-symbols-outlined text-[14px]">download</span>
-            Export
-          </button>
-          <Link
-            href="/admin/orders/new"
-            className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-white text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[14px]">add</span>
-            New Order
-          </Link>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Orders"
+        actions={
+          <>
+            <Button variant="outline" icon="download" onClick={() => setExportOpen(true)}>Export</Button>
+            <Button href="/admin/orders/new" icon="add">New order</Button>
+          </>
+        }
+      />
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {[
-            { label: "Total Orders", value: stats.totalOrders, icon: "receipt_long" },
-            { label: "Total Revenue", value: `₱${stats.totalRevenue.toLocaleString()}`, icon: "payments" },
-            { label: "Pre-Order", value: stats.preOrderOrders, icon: "schedule" },
-            { label: "Shipped", value: stats.shippedOrders, icon: "local_shipping" },
-          ].map((s) => (
-            <div key={s.label} className="bg-panel border border-line/30 p-4 space-y-1 rounded-lg">
-              <div className="flex items-center gap-1.5 tabular-nums text-[10px] text-accent/70 uppercase tracking-wider font-medium">
-                <span className="material-symbols-outlined text-[12px]">{s.icon}</span>
-                {s.label}
-              </div>
-              <p className="font-semibold text-[22px] text-fg">{s.value}</p>
-            </div>
-          ))}
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatCard label="Total orders" value={stats.totalOrders} icon="receipt_long" />
+          <StatCard label="Total revenue" value={`₱${stats.totalRevenue.toLocaleString()}`} icon="payments" />
+          <StatCard label="Pre-order" value={stats.preOrderOrders} icon="schedule" />
+          <StatCard label="Shipped" value={stats.shippedOrders} icon="local_shipping" />
         </div>
       )}
 
       {/* Status tabs: left sidebar on md+ (icon rail on tablets, full labels on lg+), scrolling row on mobile */}
-      <div className="flex flex-col md:flex-row gap-6 items-start">
-        <nav className="flex md:flex-col gap-1 overflow-x-auto overflow-y-hidden md:overflow-visible w-full md:w-12 lg:w-52 md:flex-shrink-0 border-b md:border-b-0 md:border-r border-line/30 md:pr-2 lg:pr-4 md:sticky md:top-0 scrollbar-x-5">
+      <div className="flex flex-col items-start gap-4 md:flex-row md:gap-6">
+        <nav
+          aria-label="Order status"
+          className="scrollbar-x-5 flex w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line/30 md:sticky md:top-0 md:w-14 md:flex-shrink-0 md:flex-col md:overflow-visible md:border-b-0 md:border-r md:pr-2 lg:w-52 lg:pr-4"
+        >
           {STATUS_TABS.map((tab) => {
             const count = BADGE_STATUSES.has(tab.value) ? statusCounts[tab.value] ?? 0 : 0;
+            const active = status === tab.value;
             return (
               <button
                 key={tab.value}
+                type="button"
                 onClick={() => setParam("status", tab.value, "default")}
                 title={tab.label}
-                aria-label={tab.label}
-                className={`relative flex items-center gap-2 px-3 py-2.5 tabular-nums text-[11px] transition-colors whitespace-nowrap flex-shrink-0 md:w-full md:justify-center lg:justify-start border-b-2 -mb-px md:mb-0 md:border-b-0 md:border-l-2 font-medium rounded-none ${
-                  status === tab.value
-                    ? "text-primary border-primary md:bg-primary/5"
-                    : "text-accent/70 border-transparent hover:text-fg md:hover:bg-panel"
-                }`}
+                aria-label={count > 0 ? `${tab.label}, ${count} orders` : tab.label}
+                aria-current={active ? "true" : undefined}
+                className={cx(
+                  "ui-focus relative -mb-px flex min-h-11 flex-shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-[13px] font-medium transition-colors md:mb-0 md:w-full md:justify-center md:border-b-0 md:border-l-2 lg:justify-start",
+                  active ? "border-primary text-primary md:bg-primary/5" : "border-transparent text-accent/70 hover:text-fg md:hover:bg-fg/[0.04]"
+                )}
               >
-                <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden>{tab.icon}</span>
                 <span className="md:hidden lg:inline">{tab.label}</span>
                 {count > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[9px] font-bold leading-none tracking-normal md:absolute md:top-0.5 md:right-0.5 lg:static lg:ml-auto">
+                  <span
+                    aria-hidden
+                    className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[12px] font-bold leading-none text-white md:absolute md:right-0.5 md:top-0.5 md:h-4 md:min-w-4 md:px-1 md:text-[12px] lg:static lg:ml-auto lg:h-5 lg:min-w-5 lg:px-1.5"
+                  >
                     {count}
                   </span>
                 )}
@@ -728,15 +695,31 @@ function AdminOrdersPageInner() {
           })}
         </nav>
 
-        <div className="flex-1 min-w-0 w-full space-y-6">
+        <div className="w-full min-w-0 flex-1">
           {/* Dates / Customer / Product filters */}
-          <div className="flex items-center gap-3 flex-wrap">
+          <PageToolbar
+            trailing={
+              filteredProductStats && (
+                <dl className="flex items-center gap-4 sm:border-l sm:border-line/30 sm:pl-4">
+                  <div>
+                    <dt className="text-[12px] text-accent/70">Total qty</dt>
+                    <dd className="text-[15px] font-bold tabular-nums text-fg">{filteredProductStats.qty}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[12px] text-accent/70">Total amount</dt>
+                    <dd className="text-[15px] font-bold tabular-nums text-primary">₱{filteredProductStats.total.toLocaleString()}</dd>
+                  </div>
+                </dl>
+              )
+            }
+          >
             <select
+              aria-label="Date range"
               value={dateFilter}
               onChange={(e) => setParam("dateFilter", e.target.value, "default")}
-              className="bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20"
+              className={cx(inputClass, "w-full pr-8 sm:w-48")}
             >
-              <option value="all">All Dates</option>
+              <option value="all">All dates</option>
               <option value="default">Default</option>
               <option value="custom">Custom</option>
               {monthOptions().map((m) => (
@@ -744,350 +727,220 @@ function AdminOrdersPageInner() {
               ))}
             </select>
             {dateFilter === "custom" && (
-              <>
+              <div className="flex w-full items-center gap-2 sm:w-auto">
                 <input
                   type="date"
+                  aria-label="From date"
                   value={dateFrom}
                   onChange={(e) => setParam("dateFrom", e.target.value, "")}
-                  className="bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20"
+                  className={cx(inputClass, "min-w-0 sm:w-40")}
                 />
-                <span className="tabular-nums text-[10px] text-accent/50">to</span>
+                <span className="text-[13px] text-accent/70">to</span>
                 <input
                   type="date"
+                  aria-label="To date"
                   value={dateTo}
                   onChange={(e) => setParam("dateTo", e.target.value, "")}
-                  className="bg-deep border border-line text-fg tabular-nums text-[12px] px-3 py-1.5 focus:outline-none focus:border-primary transition-colors rounded-md focus:ring-2 focus:ring-primary/20"
+                  className={cx(inputClass, "min-w-0 sm:w-40")}
                 />
-              </>
+              </div>
             )}
 
-            <CustomerFilterCombobox
-              customers={customers}
+            <FilterCombobox
+              options={customerOptions}
               selectedId={customerFilter === "all" ? "" : customerFilter}
               onSelect={(id) => setParam("customer", id ?? "all", "all")}
+              label="Customer"
+              placeholder="Filter by registered customer"
+              emptyText="No customers found."
             />
 
             {allProductNames.length > 0 && (
-              <ProductFilterCombobox
-                names={allProductNames}
-                selected={productFilter === "all" ? "" : productFilter}
+              <FilterCombobox
+                options={productOptions}
+                selectedId={productFilter === "all" ? "" : productFilter}
                 onSelect={(name) => setParam("product", name ?? "all", "all")}
+                label="Product"
+                placeholder="Search product…"
+                emptyText="No products found."
               />
             )}
-
-            {filteredProductStats && (
-              <div className="flex items-center gap-4 border-l border-line/30 pl-4">
-                <div>
-                  <p className="tabular-nums text-[9px] text-accent/50 uppercase tracking-wider font-medium">Total Qty</p>
-                  <p className="tabular-nums text-[14px] font-bold text-fg">{filteredProductStats.qty}</p>
-                </div>
-                <div>
-                  <p className="tabular-nums text-[9px] text-accent/50 uppercase tracking-wider font-medium">Total Amount</p>
-                  <p className="tabular-nums text-[14px] font-bold text-primary">₱{filteredProductStats.total.toLocaleString()}</p>
-                </div>
-              </div>
-            )}
-          </div>
+          </PageToolbar>
 
           {/* Orders list */}
           {loading ? (
             <SkeletonRows />
+          ) : loadError ? (
+            <ErrorState description={loadError} onRetry={fetchOrders} />
           ) : visibleOrders.length === 0 ? (
-            <div className="text-center py-16 tabular-nums text-[13px] text-accent/50">No orders found.</div>
+            <EmptyState
+              icon="receipt_long"
+              title="No orders found"
+              description={`There are no orders in “${activeTab?.label ?? "this view"}” for the current filters.`}
+            />
           ) : (
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {visibleOrders.map((order) => {
                 const facebookUrl = order.facebook || (order.customer_id ? customerMap[order.customer_id]?.facebook_url ?? undefined : undefined);
                 const orderCustomer = order.customer_id ? customerMap[order.customer_id] : undefined;
                 const accountFlag = orderCustomer?.is_blocked ? "blocked" : orderCustomer?.is_flaker ? "flaker" : null;
+                const isOpen = expanded === order.id;
+                const detailsId = `order-details-${order.id}`;
                 return (
-                <div key={order.id} className={`border overflow-hidden rounded-lg ${accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "bg-panel border-line/30"}`}>
-
-                  {/* ── Mobile layout (hidden on md+) ── */}
-                  <div className="md:hidden px-4 py-3">
-                    {/* Row 1: #number Name / Location / Items */}
-                    <div
-                      className="cursor-pointer hover:opacity-80 transition-opacity mb-2"
-                      onClick={() => setExpanded(expanded === order.id ? null : order.id)}
-                    >
-                      <p className="font-bold text-[14px] text-fg truncate flex items-center gap-1">
-                        {order.order_number != null && (
-                          <span className="text-accent/60 tabular-nums font-normal text-[12px] mr-1">#{order.order_number}</span>
-                        )}
-                        <span className="truncate"><CustomerNameLink order={order} facebookUrl={facebookUrl} /></span>
-                        <CopyIconButton text={order.name} />
-                        <AccountFlagTag flag={accountFlag} />
-                      </p>
-                      {order.location && (
-                        <p className="tabular-nums text-[11px] text-accent/60 mt-0.5">{order.location}</p>
-                      )}
-                      {order.items.length > 0 && (
-                        <div className="mt-1 space-y-1">
-                          {order.items.map((it, i) => (
-                            <div key={i} className="flex items-center gap-1.5">
-                              <p className="tabular-nums text-[10px] text-accent/50 truncate">
-                                {it.product} ×{it.qty}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Row 2: total · status badge · select · edit · delete */}
-                    <div className="flex items-center gap-[0.4rem] flex-wrap">
-                      <OrderTotalInline order={order} />
-                      <span className={`tabular-nums text-[10px] uppercase px-2 py-1 border tracking-wider font-medium ${STATUS_COLORS[order.status] ?? "text-accent/60"}`}>
-                        {order.status}
-                      </span>
-                      <select
-                        value={order.status}
-                        onChange={(e) => updateStatus(order.id, e.target.value as OrderStatus)}
-                        disabled={updating === order.id}
-                        className="bg-deep border border-line text-fg tabular-nums text-[11px] px-2 py-1 focus:outline-none focus:border-primary cursor-pointer disabled:opacity-50 rounded-md focus:ring-2 focus:ring-primary/20"
-                      >
-                        {ALL_STATUSES.map(s => (
-                          <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-                        ))}
-                      </select>
-                      <div className="flex items-center gap-[0.2rem] flex-wrap">
-                        <CopyIconButton
-                          text={orderSummaryText(order)}
-                          title="Copy name, phone & address"
-                          size={18}
-                          className="text-accent/60"
-                        />
-                        <button onClick={() => setQuickEdit(order)} className="text-accent/60 hover:text-primary transition-colors" title="Quick edit">
-                          <span className="material-symbols-outlined !text-[20px]">bolt</span>
-                        </button>
-                        <Link href={`/admin/orders/${order.id}`} className="text-accent/60 hover:text-primary transition-colors" title="Edit order">
-                          <span className="material-symbols-outlined !text-[20px]">edit</span>
-                        </Link>
-                        {confirmDelete === order.id ? (
-                          <div className="flex items-center gap-1">
-                            <button onClick={() => deleteOrder(order.id)} disabled={deleting === order.id} className="tabular-nums text-[10px] text-red-400 border border-red-500/50 px-2 py-1 hover:bg-red-500/10 transition-colors disabled:opacity-50">
-                              {deleting === order.id ? "…" : "Yes"}
-                            </button>
-                            <button onClick={() => setConfirmDelete(null)} className="tabular-nums text-[10px] text-accent/60 border border-line/40 px-2 py-1 hover:text-fg transition-colors">No</button>
-                          </div>
-                        ) : (
-                          <button onClick={() => setConfirmDelete(order.id)} className="text-accent/50 hover:text-red-400 transition-colors" title="Delete order">
-                            <span className="material-symbols-outlined !text-[20px]">delete</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ── Desktop layout (hidden below md) ── */}
-                  <div
-                    className="hidden md:flex flex-wrap items-center gap-3 px-4 py-3 cursor-pointer hover:bg-fg/[0.06] transition-colors"
-                    onClick={() => setExpanded(expanded === order.id ? null : order.id)}
+                  <li
+                    key={order.id}
+                    className={cx("overflow-hidden rounded-lg border", accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "border-line/30 bg-panel")}
                   >
-                    <span className="material-symbols-outlined text-[14px] text-accent/50 flex-shrink-0">
-                      {expanded === order.id ? "expand_less" : "expand_more"}
-                    </span>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-2 truncate">
-                        <p className="font-bold text-[14px] text-fg truncate flex items-center gap-1">
-                          {order.order_number != null && (
-                            <span className="text-accent/60 tabular-nums font-normal text-[12px] mr-1">#{order.order_number}</span>
+                    <div className="flex flex-col gap-3 px-3 py-3 sm:px-4 md:flex-row md:items-center">
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <IconButton
+                          icon={isOpen ? "expand_less" : "expand_more"}
+                          label={isOpen ? "Hide order details" : "Show order details"}
+                          aria-expanded={isOpen}
+                          aria-controls={detailsId}
+                          onClick={() => setExpanded(isOpen ? null : order.id)}
+                          className="-ml-1 -mt-1"
+                        />
+                        <div className="min-w-0 flex-1 cursor-pointer" onClick={() => setExpanded(isOpen ? null : order.id)}>
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <p className="flex min-w-0 items-center gap-1 text-[15px] font-bold text-fg">
+                              {order.order_number != null && (
+                                <span className="mr-1 text-[13px] font-normal tabular-nums text-accent/70">#{order.order_number}</span>
+                              )}
+                              <span className="truncate"><CustomerNameLink order={order} facebookUrl={facebookUrl} /></span>
+                              <CopyIconButton text={order.name} label="Copy customer name" />
+                            </p>
+                            <AccountFlagTag flag={accountFlag} />
+                            {order.location && <span className="text-[13px] text-accent/70">{order.location}</span>}
+                          </div>
+                          {order.items.length > 0 && (
+                            <ul className="mt-1 flex flex-col gap-0.5 md:flex-row md:flex-wrap md:gap-x-3">
+                              {order.items.map((it, i) => (
+                                <li key={i} className="truncate text-[13px] text-accent/70 md:max-w-[240px]">
+                                  {it.product} ×{it.qty}
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                          <span className="truncate"><CustomerNameLink order={order} facebookUrl={facebookUrl} /></span>
-                          <CopyIconButton text={order.name} />
-                          <AccountFlagTag flag={accountFlag} />
-                        </p>
-                        {order.location && (
-                          <p className="tabular-nums text-[11px] text-accent/60 flex-shrink-0">{order.location}</p>
-                        )}
+                        </div>
                       </div>
-                      {order.items.length > 0 && (
-                        <div className="flex items-center gap-3 mt-0.5 overflow-hidden">
-                          {order.items.map((it, i) => (
-                            <div key={i} className="flex items-center gap-1.5 flex-shrink-0 min-w-0">
-                              <span className="tabular-nums text-[10px] text-accent/50 truncate lg:max-w-[240px] max-w-[160px]">
-                                {it.product} ×{it.qty}
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-10 md:flex-nowrap md:justify-end md:pl-0">
+                        <div className="md:min-w-[96px] md:text-right">
+                          <OrderTotalInline order={order} />
+                        </div>
+                        <OrderStatusBadge status={order.status} />
+                        <select
+                          aria-label={`Change status for order ${order.order_number ?? order.name}`}
+                          value={order.status}
+                          onChange={(e) => updateStatus(order.id, e.target.value as OrderStatus)}
+                          disabled={updating === order.id}
+                          className={cx(inputClass, "w-36 pr-8 sm:h-8")}
+                        >
+                          {ALL_STATUSES.map((s) => (
+                            <option key={s} value={s}>{cap(s)}</option>
+                          ))}
+                        </select>
+                        <div className="ml-auto flex items-center gap-1 md:ml-0">
+                          <IconButton icon="bolt" label="Quick edit" onClick={() => setQuickEdit(order)} />
+                          <Button href={`/admin/orders/${order.id}`} variant="outline" size="sm" icon="edit" aria-label={`Edit order ${order.order_number ?? order.name}`}>
+                            Edit
+                          </Button>
+                          <ActionMenu
+                            label="More order actions"
+                            items={[
+                              {
+                                label: "Copy name, phone & address",
+                                icon: "content_copy",
+                                onClick: () => copyToClipboard(orderSummaryText(order), "Copied name, phone & address."),
+                              },
+                              { label: "Delete order", icon: "delete", destructive: true, onClick: () => setConfirmDelete(order) },
+                            ]}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div id={detailsId} className="space-y-4 border-t border-line/30 bg-panel px-3 py-4 sm:px-4">
+                        <dl className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
+                          <Detail label="Email" value={order.email} copy={order.email} />
+                          <Detail label="Phone" value={order.phone} copy={stripPhonePrefix(order.phone)} />
+                          <Detail label="Location" value={order.location} copy={fullAddress(order)} />
+                          <Detail label="Order date" value={formatDate(order.created_at)} />
+                          {order.official_receipt && <Detail label="Official receipt" value={order.official_receipt} />}
+                          {order.delivery_method && <Detail label="Delivery" value={order.delivery_method} />}
+                          {order.delivery_method && order.delivery_method !== "Pickup" && (
+                            <Detail label="Shipping fee" value={order.shipping_fee != null ? `₱${order.shipping_fee.toLocaleString()}` : "TBA"} />
+                          )}
+                          {order.payment_method && <Detail label="Payment" value={order.payment_method} />}
+                          <Detail label="Payment date" value={formatDate(order.payment_date ?? order.created_at)} />
+                        </dl>
+
+                        <div>
+                          <h3 className="ui-label mb-2">Items</h3>
+                          <table className="w-full text-[14px]">
+                            <thead>
+                              <tr className="border-b border-line/20 text-[12px] text-accent/70">
+                                <th scope="col" className="w-12 pb-2"><span className="sr-only">Image</span></th>
+                                <th scope="col" className="pb-2 text-left font-medium">Product</th>
+                                <th scope="col" className="pb-2 text-center font-medium">Qty</th>
+                                <th scope="col" className="pb-2 text-right font-medium">Subtotal</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {order.items.map((item, i) => (
+                                <tr key={i} className="border-b border-line/10">
+                                  <td className="py-2 pr-2"><ItemThumb src={item.image} alt={item.product} /></td>
+                                  <td className="min-w-0 break-words py-2 pr-2 text-fg">{item.product}</td>
+                                  <td className="py-2 text-center tabular-nums text-accent/70">{item.qty}</td>
+                                  <td className="py-2 text-right tabular-nums text-primary">₱{item.subtotal.toLocaleString()}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div className="ml-auto max-w-xs space-y-1">
+                          {order.discount > 0 && (
+                            <div className="flex justify-between text-[14px] tabular-nums">
+                              <span className="text-accent/70">Discount</span>
+                              <span className="text-success">−₱{order.discount.toLocaleString()}</span>
+                            </div>
+                          )}
+                          {hasRemaining(order) && (
+                            <div className="flex justify-between text-[14px] tabular-nums">
+                              <span className="text-accent/70">Down payment</span>
+                              <span className="text-info">₱{(order.down_payment ?? 0).toLocaleString()}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between">
+                            <span className="text-[13px] font-medium text-accent/70">{hasRemaining(order) ? "Remaining balance" : "Total"}</span>
+                            <div className="text-right">
+                              {hasRemaining(order) && (
+                                <p className="text-[13px] tabular-nums text-accent/60 line-through">₱{order.estimated_total.toLocaleString()}</p>
+                              )}
+                              <span className="text-[20px] font-semibold tabular-nums text-primary">
+                                ₱{(hasRemaining(order)
+                                  ? Math.max(0, order.estimated_total - (order.down_payment ?? 0))
+                                  : order.estimated_total
+                                ).toLocaleString()}
                               </span>
                             </div>
-                          ))}
+                          </div>
+                          {!NO_MESSAGE_STATUSES.includes(order.status) && (
+                            <div className="flex items-center gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
+                              <CopyTextButton text={notifyMessageText(order)} label="Notify" />
+                              <CopyTextButton text={toPayMessageText(order)} label="To pay" />
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-[90px] text-right">
-                      <OrderTotalInline order={order} />
-                    </div>
-
-                    <span className={`tabular-nums text-[10px] uppercase px-2 py-1 border tracking-wider font-medium ${STATUS_COLORS[order.status] ?? "text-accent/60"}`}>
-                      {order.status}
-                    </span>
-
-                    <select
-                      value={order.status}
-                      onChange={(e) => { e.stopPropagation(); updateStatus(order.id, e.target.value as OrderStatus); }}
-                      disabled={updating === order.id}
-                      onClick={(e) => e.stopPropagation()}
-                      className="bg-deep border border-line text-fg tabular-nums text-[11px] px-2 py-1 focus:outline-none focus:border-primary cursor-pointer disabled:opacity-50 rounded-md focus:ring-2 focus:ring-primary/20"
-                    >
-                      {ALL_STATUSES.map(s => (
-                        <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-                      ))}
-                    </select>
-
-                    <CopyIconButton
-                      text={orderSummaryText(order)}
-                      title="Copy name, phone & address"
-                      size={18}
-                      className="text-accent/60"
-                    />
-
-                    <button
-                      onClick={e => { e.stopPropagation(); setQuickEdit(order); }}
-                      className="text-accent/60 hover:text-primary transition-colors flex-shrink-0"
-                      title="Quick edit"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">bolt</span>
-                    </button>
-
-                    <Link
-                      href={`/admin/orders/${order.id}`}
-                      onClick={e => e.stopPropagation()}
-                      className="text-accent/60 hover:text-primary transition-colors flex-shrink-0"
-                      title="Edit order"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">edit</span>
-                    </Link>
-
-                    {confirmDelete === order.id ? (
-                      <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => deleteOrder(order.id)} disabled={deleting === order.id} className="tabular-nums text-[10px] text-red-400 border border-red-500/50 px-2 py-1 hover:bg-red-500/10 transition-colors disabled:opacity-50">
-                          {deleting === order.id ? "…" : "Yes"}
-                        </button>
-                        <button onClick={() => setConfirmDelete(null)} className="tabular-nums text-[10px] text-accent/60 border border-line/40 px-2 py-1 hover:text-fg transition-colors">No</button>
                       </div>
-                    ) : (
-                      <button onClick={e => { e.stopPropagation(); setConfirmDelete(order.id); }} className="text-accent/50 hover:text-red-400 transition-colors flex-shrink-0" title="Delete order">
-                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                      </button>
                     )}
-                  </div>
-
-                  {expanded === order.id && (
-                    <div className="border-t border-line/30 px-4 py-4 space-y-4 bg-panel">
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-[12px]">
-                        {[
-                          { label: "Email", value: order.email, copy: order.email },
-                          { label: "Phone", value: order.phone, copy: stripPhonePrefix(order.phone) },
-                          { label: "Location", value: order.location, copy: fullAddress(order) },
-                          { label: "Order Date", value: formatDate(order.created_at), copy: undefined },
-                        ].map((f) => (
-                          <div key={f.label}>
-                            <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 flex items-center gap-1 tracking-wider font-medium">
-                              {f.label}
-                              {f.copy && <CopyIconButton text={f.copy} />}
-                            </p>
-                            <p className="tabular-nums text-[12px] text-fg">{f.value}</p>
-                          </div>
-                        ))}
-                        {order.official_receipt && (
-                          <div>
-                            <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 tracking-wider font-medium">Official Receipt</p>
-                            <p className="tabular-nums text-[12px] text-fg">{order.official_receipt}</p>
-                          </div>
-                        )}
-                        {order.delivery_method && (
-                          <div>
-                            <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 tracking-wider font-medium">Delivery</p>
-                            <p className="tabular-nums text-[12px] text-fg">{order.delivery_method}</p>
-                          </div>
-                        )}
-                        {order.delivery_method && order.delivery_method !== "Pickup" && (
-                          <div>
-                            <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 tracking-wider font-medium">Shipping Fee</p>
-                            <p className="tabular-nums text-[12px] text-fg">
-                              {order.shipping_fee != null ? `₱${order.shipping_fee.toLocaleString()}` : "TBA"}
-                            </p>
-                          </div>
-                        )}
-                        {order.payment_method && (
-                          <div>
-                            <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 tracking-wider font-medium">Payment</p>
-                            <p className="tabular-nums text-[12px] text-fg">{order.payment_method}</p>
-                          </div>
-                        )}
-                        <div>
-                          <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-0.5 tracking-wider font-medium">Payment Date</p>
-                          <p className="tabular-nums text-[12px] text-fg">{formatDate(order.payment_date ?? order.created_at)}</p>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="tabular-nums text-[10px] text-accent/60 uppercase mb-2 tracking-wider font-medium">Items</p>
-                        <table className="w-full text-[12px]">
-                          <thead>
-                            <tr className="border-b border-line/20">
-                              <th className="pb-2 w-[30px]"></th>
-                              <th className="text-left tabular-nums text-[10px] text-accent/60 uppercase pb-2 tracking-wider font-medium">Product</th>
-                              <th className="text-center tabular-nums text-[10px] text-accent/60 uppercase pb-2 tracking-wider font-medium">Qty</th>
-                              <th className="text-right tabular-nums text-[10px] text-accent/60 uppercase pb-2 tracking-wider font-medium">Subtotal</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {order.items.map((item, i) => (
-                              <tr key={i} className="border-b border-line/10">
-                                <td className="py-2 pr-2"><ItemThumb src={item.image} alt={item.product} /></td>
-                                <td className="py-2 tabular-nums text-fg">{item.product}</td>
-                                <td className="py-2 text-center tabular-nums text-accent/60">{item.qty}</td>
-                                <td className="py-2 text-right tabular-nums text-primary">₱{item.subtotal.toLocaleString()}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      <div className="space-y-1 max-w-xs ml-auto">
-                        {order.discount > 0 && (
-                          <div className="flex justify-between tabular-nums text-[12px]">
-                            <span className="text-accent/70">Discount</span>
-                            <span className="text-green-400">−₱{order.discount.toLocaleString()}</span>
-                          </div>
-                        )}
-                        {(order.down_payment ?? 0) > 0 && order.status !== "completed" && (
-                          <div className="flex justify-between tabular-nums text-[12px]">
-                            <span className="text-accent/70">Down Payment</span>
-                            <span className="text-blue-400">₱{(order.down_payment ?? 0).toLocaleString()}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between">
-                          <span className="tabular-nums text-[11px] text-accent/60 font-medium">
-                            {(order.down_payment ?? 0) > 0 && order.status !== "completed" ? "Remaining Balance" : "Total"}
-                          </span>
-                          <div className="text-right">
-                            {(order.down_payment ?? 0) > 0 && order.status !== "completed" && (
-                              <p className="tabular-nums text-[12px] text-accent/60 line-through">₱{order.estimated_total.toLocaleString()}</p>
-                            )}
-                            <span className="font-semibold text-[20px] text-primary">
-                              ₱{((order.down_payment ?? 0) > 0 && order.status !== "completed"
-                                ? Math.max(0, order.estimated_total - (order.down_payment ?? 0))
-                                : order.estimated_total
-                              ).toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
-                        {!NO_MESSAGE_STATUSES.includes(order.status) && (
-                          <div className="flex items-center gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
-                            <CopyTextButton text={notifyMessageText(order)} label="Notify" />
-                            <CopyTextButton text={toPayMessageText(order)} label="To Pay" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
       </div>
@@ -1101,6 +954,7 @@ function AdminOrdersPageInner() {
             setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
             setQuickEdit(null);
             fetchStats();
+            toast.success("Order updated.");
           }}
         />
       )}
@@ -1111,15 +965,24 @@ function AdminOrdersPageInner() {
         orders={visibleOrders}
         productFilter={productFilter}
       />
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && deleteOrder(confirmDelete.id)}
+        title="Delete this order?"
+        description={confirmDelete ? `${confirmDelete.order_number != null ? `#${confirmDelete.order_number} · ` : ""}${confirmDelete.name} will be permanently deleted. This can't be undone.` : undefined}
+        confirmLabel="Delete order"
+        destructive
+        loading={deleting !== null}
+      />
     </div>
   );
 }
 
 export default function AdminOrdersPage() {
   return (
-    <Suspense fallback={
-      <SkeletonRows />
-    }>
+    <Suspense fallback={<SkeletonRows />}>
       <AdminOrdersPageInner />
     </Suspense>
   );
