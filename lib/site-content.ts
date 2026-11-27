@@ -3,6 +3,14 @@
 // lib/supabase.ts (the service-role client). The data-fetching function
 // lives in lib/get-site-content.ts (server code only) instead.
 
+import {
+  DEFAULT_FAQS_BODY,
+  DEFAULT_HOW_TO_USE_BODY,
+  DEFAULT_PRIVACY_BODY,
+  DEFAULT_RETURN_BODY,
+  DEFAULT_TERMS_BODY,
+} from "@/lib/page-defaults";
+
 // ─── Hero ───────────────────────────────────────────────────────────────────
 
 export type HeroSlide = {
@@ -778,6 +786,50 @@ function validateColors(raw: unknown): Validation<ColorsContent> {
   return { ok: true, value: normalizeColors(raw) };
 }
 
+// ─── Pages (privacy, refund, terms, how to use, FAQs) ───────────────────────
+// Rich-text (HTML) pages edited in /admin/content/<page> and shown at the
+// matching storefront URL (see lib/content-pages.ts).
+
+export type PageContent = { title: string; body: string };
+
+/** Strips what must never reach the storefront from admin-authored HTML: script/style/embed tags, inline event handlers and javascript: URLs. */
+export function sanitizeHtml(html: string): string {
+  return html
+    .replace(/<\s*(script|style|iframe|object|embed|form)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+    .replace(/<\s*\/?\s*(script|style|iframe|object|embed|link|meta|base|form)\b[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*("|')\s*(javascript|data|vbscript):[^"']*\2/gi, "$1=$2#$2");
+}
+
+const MAX_PAGE_BODY = 200_000;
+
+function pageNormalizer(def: PageContent) {
+  return (raw: unknown): PageContent => {
+    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    return {
+      title: str(o.title, def.title).trim() || def.title,
+      body: typeof o.body === "string" ? sanitizeHtml(o.body) : def.body,
+    };
+  };
+}
+
+function pageValidator(def: PageContent) {
+  const normalize = pageNormalizer(def);
+  return (raw: unknown): Validation<PageContent> => {
+    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (!str(o.title, "").trim()) return { ok: false, error: "Title is required." };
+    if (typeof o.body !== "string") return { ok: false, error: "Body must be text." };
+    if (o.body.length > MAX_PAGE_BODY) return { ok: false, error: "Body is too long." };
+    return { ok: true, value: normalize(raw) };
+  };
+}
+
+export const DEFAULT_PRIVACY_POLICY: PageContent = { title: "Privacy Policy", body: DEFAULT_PRIVACY_BODY };
+export const DEFAULT_RETURN_POLICY: PageContent = { title: "Refund Policy", body: DEFAULT_RETURN_BODY };
+export const DEFAULT_TERMS: PageContent = { title: "Terms & Conditions", body: DEFAULT_TERMS_BODY };
+export const DEFAULT_HOW_TO_USE: PageContent = { title: "How to Use", body: DEFAULT_HOW_TO_USE_BODY };
+export const DEFAULT_FAQS: PageContent = { title: "FAQs", body: DEFAULT_FAQS_BODY };
+
 // ─── Registry ───────────────────────────────────────────────────────────────
 
 export type SiteContent = {
@@ -791,6 +843,11 @@ export type SiteContent = {
   shipping: ShippingContent;
   email: EmailContent;
   colors: ColorsContent;
+  privacyPolicy: PageContent;
+  returnPolicy: PageContent;
+  terms: PageContent;
+  howToUse: PageContent;
+  faqs: PageContent;
 };
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
@@ -804,7 +861,25 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   shipping: DEFAULT_SHIPPING,
   email: DEFAULT_EMAIL,
   colors: DEFAULT_COLORS,
+  privacyPolicy: DEFAULT_PRIVACY_POLICY,
+  returnPolicy: DEFAULT_RETURN_POLICY,
+  terms: DEFAULT_TERMS,
+  howToUse: DEFAULT_HOW_TO_USE,
+  faqs: DEFAULT_FAQS,
 };
+
+/** The same content with the (large) page bodies emptied — what the root layout hands to client components, which never render them. */
+export function withoutPageBodies(c: SiteContent): SiteContent {
+  const strip = (p: PageContent): PageContent => ({ title: p.title, body: "" });
+  return {
+    ...c,
+    privacyPolicy: strip(c.privacyPolicy),
+    returnPolicy: strip(c.returnPolicy),
+    terms: strip(c.terms),
+    howToUse: strip(c.howToUse),
+    faqs: strip(c.faqs),
+  };
+}
 
 export const SITE_CONTENT_KEYS = Object.keys(DEFAULT_SITE_CONTENT) as (keyof SiteContent)[];
 
@@ -821,6 +896,11 @@ export const NORMALIZERS: { [K in keyof SiteContent]: (raw: unknown) => SiteCont
   shipping: normalizeShipping,
   email: normalizeEmail,
   colors: normalizeColors,
+  privacyPolicy: pageNormalizer(DEFAULT_PRIVACY_POLICY),
+  returnPolicy: pageNormalizer(DEFAULT_RETURN_POLICY),
+  terms: pageNormalizer(DEFAULT_TERMS),
+  howToUse: pageNormalizer(DEFAULT_HOW_TO_USE),
+  faqs: pageNormalizer(DEFAULT_FAQS),
 };
 
 const VALIDATORS: { [K in keyof SiteContent]: (raw: unknown) => Validation<SiteContent[K]> } = {
@@ -834,6 +914,11 @@ const VALIDATORS: { [K in keyof SiteContent]: (raw: unknown) => Validation<SiteC
   shipping: validateShipping,
   email: validateEmail,
   colors: validateColors,
+  privacyPolicy: pageValidator(DEFAULT_PRIVACY_POLICY),
+  returnPolicy: pageValidator(DEFAULT_RETURN_POLICY),
+  terms: pageValidator(DEFAULT_TERMS),
+  howToUse: pageValidator(DEFAULT_HOW_TO_USE),
+  faqs: pageValidator(DEFAULT_FAQS),
 };
 
 export function validateSection(key: keyof SiteContent, raw: unknown): Validation<unknown> {

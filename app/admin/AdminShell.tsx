@@ -44,6 +44,16 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Settings",
     items: [{ href: "/admin/content", label: "Site Content", icon: "web" }],
   },
+  {
+    group: "Pages",
+    items: [
+      { href: "/admin/content/privacy-policy", label: "Privacy Policy", icon: "shield_person" },
+      { href: "/admin/content/return-policy", label: "Refund Policy", icon: "assignment_return" },
+      { href: "/admin/content/terms", label: "Terms & Conditions", icon: "gavel" },
+      { href: "/admin/content/how-to-use", label: "How to Use", icon: "menu_book" },
+      { href: "/admin/content/faqs", label: "FAQs", icon: "help" },
+    ],
+  },
 ];
 
 const ALL_ITEMS = NAV.flatMap((g) => g.items);
@@ -66,7 +76,8 @@ function subPageLabel(pathname: string, base: string | undefined): string | null
 const COLLAPSED_KEY = "admin-sidebar-collapsed";
 
 function isActive(pathname: string, href: string) {
-  return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
+  // /admin/content has sibling page editors under it, so it only owns its own URL.
+  return href === "/admin" || href === "/admin/content" ? pathname === href : pathname.startsWith(href);
 }
 
 function Brand({ compact = false }: { compact?: boolean }) {

@@ -8,6 +8,7 @@ import MaintenanceGate from "@/components/MaintenanceGate";
 import HoldPreOrderReminder from "@/components/HoldPreOrderReminder";
 import MobileTabBar from "@/components/MobileTabBar";
 import MessengerChat from "@/components/MessengerChat";
+import { withoutPageBodies } from "@/lib/site-content";
 import { THEME_INIT_SCRIPT, themeCss } from "@/lib/theme";
 
 const inter = Inter({
@@ -73,7 +74,7 @@ export default async function RootLayout({
       </head>
       <body className="overflow-x-clip">
         <CartProvider>
-          <SiteContentProvider value={siteContent}>
+          <SiteContentProvider value={withoutPageBodies(siteContent)}>
             <MaintenanceGate forced={isMaintenanceForced()}>
               <div className="has-tabbar">{children}</div>
               <MobileTabBar />

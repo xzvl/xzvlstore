@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSiteContent } from "@/components/SiteContentProvider";
 import { useThemeMode } from "@/lib/use-theme-mode";
+import { CONTENT_PAGES } from "@/lib/content-pages";
 import type { SocialPlatform } from "@/lib/site-content";
 
 export const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
@@ -118,11 +119,21 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 pt-6 border-t border-fg/10 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-[12px] text-fg/40">{footer.bottomText}</p>
+          <div className="flex flex-col items-center gap-2 sm:items-start">
+            <nav aria-label="Legal and help" className="flex flex-wrap justify-center gap-x-4 gap-y-1 sm:justify-start">
+              {CONTENT_PAGES.map((p) => (
+                <Link key={p.href} href={p.href} className="text-[12px] text-fg/50 hover:text-primary transition-colors">
+                  {p.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
           {footer.bottomTagline && (
             <div className="flex gap-2 items-center">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
               <p className="text-[12px] text-fg/40">{footer.bottomTagline}</p>
+              <p className="text-[12px] text-fg/40">|</p>
+              <p className="text-[12px] text-fg/40">{footer.bottomText}</p>
             </div>
           )}
         </div>
