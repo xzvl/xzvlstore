@@ -590,13 +590,15 @@ function AdminProductsPageInner() {
     </>
   );
 
-  const rowActions = (p: DbProduct) => (
+  // Desktop table keeps the quick-edit button; on mobile/tablet cards it moves into the menu.
+  const rowActions = (p: DbProduct, inMenuQuick = false) => (
     <div className="flex items-center gap-1.5">
-      <Button size="sm" variant="outline" icon="edit" href={`/admin/products/${p.id}`}>Edit</Button>
-      <IconButton icon="bolt" label={`Quick edit ${p.name}`} variant="outline" onClick={() => setQuickEdit(p)} />
+      {!inMenuQuick && <IconButton icon="bolt" label={`Quick edit ${p.name}`} variant="outline" onClick={() => setQuickEdit(p)} />}
       <ActionMenu
         label={`More actions for ${p.name}`}
         items={[
+          { label: "Edit", icon: "edit", href: `/admin/products/${p.id}` },
+          ...(inMenuQuick ? [{ label: "Quick edit", icon: "bolt", onClick: () => setQuickEdit(p) }] : []),
           { label: duplicating === p.id ? "Duplicating…" : "Duplicate", icon: "content_copy", disabled: duplicating === p.id, onClick: () => handleDuplicate(p) },
           { label: p.status === "active" ? "Disable" : "Enable", icon: p.status === "active" ? "visibility_off" : "visibility", onClick: () => toggleStatus(p) },
           {
@@ -769,7 +771,7 @@ function AdminProductsPageInner() {
                   onDragOver={drop.onDragOver}
                   onDrop={drop.onDrop}
                   className={cx(
-                    "flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
+                    "relative flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
                     p.status === "inactive" && "opacity-70",
                     drop.dragging && "!opacity-30",
                     indicatorClass(drop.indicator, false)
@@ -778,16 +780,13 @@ function AdminProductsPageInner() {
                   <div className="-ml-1 flex items-center">{renderHandle(p)}</div>
                   <Thumb p={p} size={64} />
 
+                  <div className="absolute right-1 top-1">{rowActions(p, true)}</div>
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <ProductTitleLink p={p} className="text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]" />
+                    <ProductTitleLink p={p} className="pr-9 text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]" />
                     <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{badges(p)}</div>
 
-                    <p className="text-[13px] text-accent/80">
-                      <span>{p.brand_id && brandMap[p.brand_id] ? brandMap[p.brand_id] : "No brand"}</span>
-                      <span className="mx-1.5 text-line">|</span>
+                    <p className="flex flex-wrap items-center gap-x-3 text-[13px] text-accent/80">
                       <span>Stock: {stockText(p.stock)}</span>
-                    </p>
-                    <p className="flex flex-wrap gap-x-3 text-[13px] text-accent/80">
                       <span title="Favorites">
                         <span className="material-symbols-outlined mr-0.5 align-[-3px] text-[14px]" aria-hidden>favorite</span>
                         <span className="sr-only">Favorites: </span>
@@ -815,7 +814,6 @@ function AdminProductsPageInner() {
                       </span>
                     </p>
 
-                    <div className="pt-0.5">{rowActions(p)}</div>
                   </div>
                 </div>
               );

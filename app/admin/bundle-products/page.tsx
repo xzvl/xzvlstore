@@ -311,10 +311,10 @@ export default function AdminBundlesPage() {
     const enableBlocked = b.status !== "active" && isBlocked(b);
     return (
       <div className="flex items-center gap-1.5">
-        <Button size="sm" variant="outline" icon="edit" href={`/admin/bundle-products/${b.id}`}>Edit</Button>
         <ActionMenu
           label={`More actions for ${b.name}`}
           items={[
+            { label: "Edit", icon: "edit", href: `/admin/bundle-products/${b.id}` },
             { label: "Quick edit", icon: "bolt", onClick: () => setQuickEdit(b) },
             {
               label: enableBlocked ? "Enable (blocked)" : b.status === "active" ? "Disable" : "Enable",
@@ -367,7 +367,7 @@ export default function AdminBundlesPage() {
                   onDragOver={drop.onDragOver}
                   onDrop={drop.onDrop}
                   className={cx(
-                    "flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
+                    "relative flex gap-2 rounded-lg border border-line/30 bg-panel p-3",
                     b.status === "inactive" && "opacity-70",
                     drop.dragging && "!opacity-30",
                     indicatorClass(drop.indicator)
@@ -375,8 +375,9 @@ export default function AdminBundlesPage() {
                 >
                   <div className="-ml-1 flex items-center">{renderHandle(b)}</div>
                   <BundleThumb b={b} size={64} />
+                  <div className="absolute right-1 top-1">{actions(b)}</div>
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <p className="text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]">{b.name}</p>
+                    <p className="pr-9 text-[14px] font-semibold leading-tight text-fg [overflow-wrap:anywhere]">{b.name}</p>
                     <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{badges(b)}</div>
                     <p className="text-[13px] text-accent/80">
                       {b.components.length} products
@@ -384,7 +385,6 @@ export default function AdminBundlesPage() {
                       Stock: {stockText(b.stock)}
                     </p>
                     {priceCell(b)}
-                    <div className="pt-0.5">{actions(b)}</div>
                   </div>
                 </div>
               );

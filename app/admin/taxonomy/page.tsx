@@ -140,6 +140,7 @@ export default function AdminTaxonomyPage() {
   const activeTab = TABS.find((t) => t.type === activeType)!;
   const singular = activeTab.label.replace(/s$/, "");
   const rowActions = (item: Taxonomy) => [
+    { label: "Edit", icon: "edit", onClick: () => openEdit(item) },
     { label: "Delete", icon: "delete", destructive: true, onClick: () => setToDelete(item), disabled: deleting === item.id },
   ];
 
@@ -202,7 +203,6 @@ export default function AdminTaxonomyPage() {
                     </p>
                   </div>
                   <div className="-mr-1 -mt-1 flex shrink-0 items-center">
-                    <Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}>Edit</Button>
                     <ActionMenu label={`More actions for ${item.name}`} items={rowActions(item)} />
                   </div>
                 </div>
@@ -232,7 +232,6 @@ export default function AdminTaxonomyPage() {
                     <td className="whitespace-nowrap px-3 py-2 text-[13px] text-accent/70">{formatDate(item.created_at)}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1">
-                        <Button variant="outline" size="sm" icon="edit" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}>Edit</Button>
                         <ActionMenu label={`More actions for ${item.name}`} items={rowActions(item)} />
                       </div>
                     </td>

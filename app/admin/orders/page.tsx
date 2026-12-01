@@ -17,6 +17,7 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
+  Modal,
   PageHeader,
   PageToolbar,
   SkeletonRows,
@@ -483,6 +484,7 @@ function AdminOrdersPageInner() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [quickEdit, setQuickEdit] = useState<Order | null>(null);
+  const [statusOrder, setStatusOrder] = useState<Order | null>(null);
 
   // All orders are loaded once and the status tab filters client-side, so the
   // tab count badges and the Default (multi-status) tab share one data set.
@@ -789,9 +791,9 @@ function AdminOrdersPageInner() {
                 return (
                   <li
                     key={order.id}
-                    className={cx("overflow-hidden rounded-lg border", accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "border-line/30 bg-panel")}
+                    className={cx("relative overflow-hidden rounded-lg border", accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "border-line/30 bg-panel")}
                   >
-                    <div className="flex flex-col gap-3 px-3 py-3 sm:px-4 md:flex-row md:items-center">
+                    <div className="flex flex-col gap-3 px-3 py-3 pr-12 sm:px-4 sm:pr-12 md:flex-row md:items-center lg:pr-4">
                       <div className="flex min-w-0 flex-1 items-start gap-2">
                         <IconButton
                           icon={isOpen ? "expand_less" : "expand_more"}
@@ -829,26 +831,23 @@ function AdminOrdersPageInner() {
                         <div className="md:min-w-[96px] md:text-right">
                           <OrderTotalInline order={order} />
                         </div>
-                        <OrderStatusBadge status={order.status} />
-                        <select
-                          aria-label={`Change status for order ${order.order_number ?? order.name}`}
-                          value={order.status}
-                          onChange={(e) => updateStatus(order.id, e.target.value as OrderStatus)}
+                        <button
+                          type="button"
+                          onClick={() => setStatusOrder(order)}
                           disabled={updating === order.id}
-                          className={cx(inputClass, "w-36 pr-8 sm:h-8")}
+                          title="Change status"
+                          aria-label={`Change status for order ${order.order_number ?? order.name} (currently ${cap(order.status)})`}
+                          className="ui-focus rounded-full transition-opacity hover:opacity-80 disabled:opacity-50"
                         >
-                          {ALL_STATUSES.map((s) => (
-                            <option key={s} value={s}>{cap(s)}</option>
-                          ))}
-                        </select>
-                        <div className="ml-auto flex items-center gap-1 md:ml-0">
-                          <IconButton icon="bolt" label="Quick edit" onClick={() => setQuickEdit(order)} />
-                          <Button href={`/admin/orders/${order.id}`} variant="outline" size="sm" icon="edit" aria-label={`Edit order ${order.order_number ?? order.name}`}>
-                            Edit
-                          </Button>
+                          <OrderStatusBadge status={order.status} />
+                        </button>
+                        <div className="absolute right-1 top-1 flex items-center gap-1 lg:static lg:ml-0">
+                          <IconButton icon="bolt" label="Quick edit" onClick={() => setQuickEdit(order)} className="hidden lg:inline-flex" />
                           <ActionMenu
                             label="More order actions"
                             items={[
+                              { label: "Edit", icon: "edit", href: `/admin/orders/${order.id}` },
+                              { label: "Quick edit", icon: "bolt", onClick: () => setQuickEdit(order) },
                               {
                                 label: "Copy name, phone & address",
                                 icon: "content_copy",
@@ -958,6 +957,43 @@ function AdminOrdersPageInner() {
           }}
         />
       )}
+
+      <Modal
+        open={statusOrder !== null}
+        onClose={() => setStatusOrder(null)}
+        title="Change status"
+        description={statusOrder ? `${statusOrder.order_number != null ? `#${statusOrder.order_number} · ` : ""}${statusOrder.name}` : undefined}
+        size="sm"
+      >
+        <div className="space-y-1" role="radiogroup" aria-label="Order status">
+          {ALL_STATUSES.map((s) => {
+            const current = statusOrder?.status === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={current}
+                disabled={updating !== null}
+                onClick={async () => {
+                  if (!statusOrder) return;
+                  const id = statusOrder.id;
+                  setStatusOrder(null);
+                  if (!current) await updateStatus(id, s);
+                }}
+                className={cx(
+                  "ui-focus flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-[14px] transition-colors disabled:opacity-50",
+                  current ? "border-primary bg-primary/10 text-primary" : "border-line/30 text-fg hover:bg-fg/[0.06]"
+                )}
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden>{STATUS_ICONS[s]}</span>
+                <span className="flex-1">{cap(s)}</span>
+                {current && <span className="material-symbols-outlined text-[18px]" aria-hidden>check</span>}
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
 
       <ExportOrdersModal
         open={exportOpen}
