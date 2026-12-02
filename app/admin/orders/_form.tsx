@@ -4,13 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import { effectivePrice } from "@/lib/sale";
 import TaxableToggle from "./_taxable-toggle";
 import { useRouter } from "next/navigation";
-import type { DbProduct, OrderProofImage, OrderStatus } from "@/lib/supabase";
+import type { DbProduct, Order, OrderProofImage, OrderStatus } from "@/lib/supabase";
+import { LINKABLE_STATUS_BLOCKED, inboundLinks, newItemId, type InboundLink } from "@/lib/sub-orders";
 import OrderProofs from "./_proofs";
+import SubOrderCard, { newSubOrder, type LinkCandidate, type LinkedRow, type SubOrder } from "./_sub-order";
+import type { ActionMenuItem } from "@/components/admin/ui";
+
+// Sub orders are called batches, numbered by position.
+const batchName = (n: number) => `Batch ${n + 1}`;
 import { ProvinceCityNameFields, matchArea, useAreas, useShippingQuote } from "@/components/AreaFields";
 import { POUCH_LABEL } from "@/lib/shipping";
 import { withHttps } from "@/lib/url";
 import { verifyPayment, verificationNote, type PaymentExtraction } from "@/lib/payment-proof";
-import { Alert, Button, Card, CardHeader, FormField, FormGrid, IconButton, Input, PageHeader, Select, SkeletonRows, StickyActionBar, Textarea, cx, inputClass, useToast } from "@/components/admin/ui";
+import { ActionMenu, Alert, Button, Card, CardHeader, FormField, FormGrid, IconButton, Input, PageHeader, Select, SkeletonRows, StickyActionBar, Textarea, cx, inputClass, useToast } from "@/components/admin/ui";
 
 // /admin/orders keeps its filters here so the form can send you back to them.
 export const ORDERS_FILTER_KEY = "admin-orders-filter";
@@ -60,7 +66,14 @@ type ItemRow = {
   subtotal: string;
   /** Item-level taxable override; null = follow the product. */
   taxable: boolean | null;
+  /** Which sub order this item ships in. "" = the main order. */
+  sub_order_id: string;
+  /** Stable id of this line; other orders' batches link to the item by it. */
+  item_id: string;
 };
+
+/** A linked item with what the batch needs to quote it. */
+type LinkedDetail = LinkedRow & { product_id: string; unit_price: number };
 
 type FormState = {
   customer_id: string;
@@ -97,7 +110,7 @@ type FormState = {
   notes: string[];
 };
 
-const EMPTY_ITEM: ItemRow = { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "", taxable: null };
+const EMPTY_ITEM: ItemRow = { product_id: "", product: "", qty: "1", unit_price: "", subtotal: "", taxable: null, sub_order_id: "", item_id: "" };
 
 // Returns current time in Asia/Manila as a datetime-local string (YYYY-MM-DDTHH:mm)
 export function nowPH(): string {
@@ -395,6 +408,17 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
   // Only send proof_images once the column exists, so saving keeps working before the migration.
   const [hasProofColumn, setHasProofColumn] = useState(false);
   const [shippingCopied, setShippingCopied] = useState(false);
+  // Sub orders: groups of items that ship separately, each with its own delivery fee.
+  const [subOrders, setSubOrders] = useState<SubOrder[]>([]);
+  // Only send sub_orders once the column exists, so saving keeps working before the migration.
+  const [hasSubColumn, setHasSubColumn] = useState(false);
+  // The customer's OTHER orders: their items can be linked into a batch, and their batches may carry this order's items.
+  const [linkOrders, setLinkOrders] = useState<Order[]>([]);
+  const [linksLoaded, setLinksLoaded] = useState(false);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dropGroup, setDropGroup] = useState<string | null>(null);
+  const [splitIdx, setSplitIdx] = useState<number | null>(null);
+  const [splitQty, setSplitQty] = useState("1");
   // While linked, the payment date follows the order date and is saved as null
   // ("not set"), which BIR/analytics resolve to the order date. Editing the
   // payment date unlinks it and saves the chosen value.
@@ -416,6 +440,22 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
         .then((order) => {
           setPaymentLinked(!order.payment_date);
           setFeeAuto(order.shipping_fee == null);
+          // With sub orders, shipping_fee on the order is the sum of every delivery fee and
+          // the main order's own fee is kept in sub_orders under the id "main".
+          type SavedSub = { id: string; name?: string; delivery_method?: string | null; shipping_fee?: number | null; tracking_number?: string | null; linked_items?: { order_id: string; item_id: string; qty: number }[] };
+          const saved: SavedSub[] = Array.isArray(order.sub_orders) ? order.sub_orders : [];
+          const extra = saved.filter((x) => x.id !== "main");
+          const mainSaved = saved.find((x) => x.id === "main");
+          const savedMainFee = extra.length > 0 && mainSaved ? mainSaved.shipping_fee : order.shipping_fee;
+          setSubOrders(extra.map((x, n) => ({
+            id: x.id,
+            name: batchName(n),
+            delivery_method: x.delivery_method ?? "",
+            shipping_fee: x.shipping_fee != null ? String(x.shipping_fee) : "",
+            tracking_number: x.tracking_number ?? "",
+            linked: Array.isArray(x.linked_items) ? x.linked_items : [],
+          })));
+          setHasSubColumn("sub_orders" in order);
           setForm({
             customer_id: order.customer_id ?? "",
             name: order.name ?? "",
@@ -430,7 +470,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
               : order.created_at ? toPHLocal(order.created_at) : nowPH(),
             delivery_method: order.delivery_method ?? "",
             payment_method: order.payment_method ?? "",
-            shipping_fee: order.shipping_fee != null ? String(order.shipping_fee) : "",
+            shipping_fee: savedMainFee != null ? String(savedMainFee) : "",
             tracking_number: order.tracking_number ?? "",
             official_receipt: order.official_receipt ?? "",
             discount: order.discount ? String(order.discount) : "",
@@ -456,6 +496,8 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
               unit_price: String(it.unit_price ?? 0),
               subtotal: String(it.subtotal ?? 0),
               taxable: typeof it.taxable === "boolean" ? it.taxable : null,
+              sub_order_id: extra.some((x) => x.id === it.sub_order_id) ? String(it.sub_order_id) : "",
+              item_id: String(it.item_id || newItemId()),
             })),
             notes: Array.isArray(order.notes) ? order.notes : [],
           });
@@ -465,6 +507,28 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
         });
     }
   }, [orderId]);
+
+  // Load the customer's other orders once the order itself is ready.
+  useEffect(() => {
+    if (loading) return;
+    if (!form.customer_id) {
+      setLinkOrders([]);
+      setLinksLoaded(true);
+      return;
+    }
+    let stale = false;
+    setLinksLoaded(false);
+    fetch("/api/admin/orders/linkable", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customer_id: form.customer_id, exclude: orderId ?? "" }),
+    })
+      .then((r) => r.json())
+      .then((d) => { if (!stale) setLinkOrders(Array.isArray(d.orders) ? d.orders : []); })
+      .catch(() => { if (!stale) setLinkOrders([]); })
+      .finally(() => { if (!stale) setLinksLoaded(true); });
+    return () => { stale = true; };
+  }, [loading, form.customer_id, orderId]);
 
   const set$ = (key: keyof FormState, value: string) => {
     setFeeAuto(true);
@@ -562,20 +626,166 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
         unit_price: String(price),
         subtotal: String(qty * price),
         taxable: null,
+        sub_order_id: items[i].sub_order_id,
+        item_id: items[i].item_id,
       };
       return { ...f, items };
     });
   };
 
-  const addItem = () => setForm((f) => ({ ...f, items: [...f.items, { ...EMPTY_ITEM }] }));
+  const addItem = (groupId = "") =>
+    setForm((f) => ({ ...f, items: [...f.items, { ...EMPTY_ITEM, sub_order_id: groupId, item_id: newItemId() }] }));
   const removeItem = (i: number) => {
     setFeeAuto(true);
     setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }));
   };
 
+  const moveItem = (i: number, groupId: string) => {
+    setFeeAuto(true);
+    setForm((f) => ({ ...f, items: f.items.map((it, idx) => (idx === i ? { ...it, sub_order_id: groupId } : it)) }));
+  };
+
+  // Moves part of a line into a new line right below it, so a partial quantity can go to another group.
+  const splitItem = (i: number, n: number) => {
+    setForm((f) => {
+      const it = f.items[i];
+      const qty = parseInt(it.qty) || 0;
+      if (!Number.isInteger(n) || n <= 0 || n >= qty) return f;
+      const unit = parseFloat(it.unit_price) || 0;
+      const sub = parseFloat(it.subtotal) || 0;
+      const moved = unit > 0 ? unit * n : sub * (n / qty);
+      const kept = unit > 0 ? unit * (qty - n) : sub - moved;
+      const items = [...f.items];
+      items[i] = { ...it, qty: String(qty - n), subtotal: String(kept) };
+      items.splice(i + 1, 0, { ...it, qty: String(n), subtotal: String(moved), item_id: newItemId() });
+      return { ...f, items };
+    });
+    setSplitIdx(null);
+  };
+
+  const addSubOrder = () => {
+    setFeeAuto(true);
+    setSubOrders((s) => [...s, newSubOrder(s.length + 1, form.delivery_method || JNT)]);
+  };
+  const removeSubOrder = (id: string) => {
+    setSubOrders((s) => s.filter((x) => x.id !== id));
+    setForm((f) => ({ ...f, items: f.items.map((it) => (it.sub_order_id === id ? { ...it, sub_order_id: "" } : it)) }));
+  };
+  const patchSubOrder = (id: string, patch: Partial<SubOrder>) =>
+    setSubOrders((s) => s.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  // Items of the customer's other orders that ride in a batch.
+  const linkKey = (l: { order_id: string; item_id: string }) => `${l.order_id}:${l.item_id}`;
+  const addLink = (subId: string, c: LinkCandidate, qty: number) => {
+    setFeeAuto(true);
+    setSubOrders((list) =>
+      list.map((x) => {
+        if (x.id !== subId) return x;
+        const has = x.linked.some((l) => linkKey(l) === c.key);
+        return {
+          ...x,
+          linked: has
+            ? x.linked.map((l) => (linkKey(l) === c.key ? { ...l, qty: l.qty + qty } : l))
+            : [...x.linked, { order_id: c.order_id, item_id: c.item_id, qty }],
+        };
+      })
+    );
+  };
+  const setLinkQty = (subId: string, key: string, qty: number) => {
+    setFeeAuto(true);
+    setSubOrders((list) => list.map((x) => (x.id === subId ? { ...x, linked: x.linked.map((l) => (linkKey(l) === key ? { ...l, qty } : l)) } : x)));
+  };
+  const removeLink = (subId: string, key: string) => {
+    setFeeAuto(true);
+    setSubOrders((list) => list.map((x) => (x.id === subId ? { ...x, linked: x.linked.filter((l) => linkKey(l) !== key) } : x)));
+  };
+
+  const allowDrop = (e: React.DragEvent, groupId: string) => {
+    if (dragIdx === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropGroup(groupId);
+  };
+  const dropOn = (e: React.DragEvent, groupId: string) => {
+    e.preventDefault();
+    if (dragIdx !== null) moveItem(dragIdx, groupId);
+    setDragIdx(null);
+    setDropGroup(null);
+  };
+
   const itemsSubtotal = form.items.reduce((s, it) => s + (parseFloat(it.subtotal) || 0), 0);
   const discountAmt = parseFloat(form.discount) || 0;
   const total = Math.max(0, itemsSubtotal - discountAmt);
+
+  // Delivery: the main order plus each sub order has its own fee. null = still TBA.
+  const groupItems = (id: string) => form.items.map((it, i) => ({ it, i })).filter((x) => x.it.sub_order_id === id);
+  const groupSubtotal = (id: string) => groupItems(id).reduce((s, x) => s + (parseFloat(x.it.subtotal) || 0), 0);
+  const feeOf = (method: string, fee: string): number | null =>
+    method === "Pickup" ? 0 : fee.trim() === "" ? null : Number(fee) || 0;
+  const mainSubtotal = groupSubtotal("");
+  const mainFee = feeOf(form.delivery_method, form.shipping_fee);
+  const deliveryLines = [
+    { key: "main", label: subOrders.length > 0 ? "Delivery · Main order" : "Delivery fee", fee: mainFee },
+    ...subOrders.map((s, n) => ({ key: s.id, label: `Delivery · ${batchName(n)}`, fee: feeOf(s.delivery_method, s.shipping_fee) })),
+  ];
+  const deliveryTotal = deliveryLines.reduce((s, l) => s + (l.fee ?? 0), 0);
+  const deliveryPending = deliveryLines.some((l) => l.fee == null);
+  const grandTotal = total + deliveryTotal;
+
+  // ── Links to the customer's other orders
+  const linkOrdersById = new Map(linkOrders.map((o) => [o.id, o]));
+  // Units already in a batch of some other order…
+  const usedByOthers = new Map<string, number>();
+  for (const o of linkOrders) {
+    for (const sb of o.sub_orders ?? []) {
+      for (const l of sb.linked_items ?? []) usedByOthers.set(linkKey(l), (usedByOthers.get(linkKey(l)) ?? 0) + l.qty);
+    }
+  }
+  // …and in this order's batches (as currently edited).
+  const usedHere = new Map<string, number>();
+  for (const sb of subOrders) for (const l of sb.linked) usedHere.set(linkKey(l), (usedHere.get(linkKey(l)) ?? 0) + l.qty);
+  const availableOf = (orderId: string, itemId: string) => {
+    const it = linkOrdersById.get(orderId)?.items.find((x) => x.item_id === itemId);
+    const k = `${orderId}:${itemId}`;
+    return it ? (Number(it.qty) || 0) - (usedByOthers.get(k) ?? 0) - (usedHere.get(k) ?? 0) : 0;
+  };
+  const candidates: LinkCandidate[] = linkOrders
+    .filter((o) => !LINKABLE_STATUS_BLOCKED.has(o.status))
+    .flatMap((o) =>
+      o.items
+        .filter((it) => it.item_id)
+        .map((it) => ({
+          key: `${o.id}:${it.item_id}`,
+          order_id: o.id,
+          item_id: it.item_id as string,
+          order_number: o.order_number,
+          product: it.product,
+          available: availableOf(o.id, it.item_id as string),
+        }))
+    )
+    .filter((c) => c.available > 0);
+  const linkedDetail = (sb: SubOrder): LinkedDetail[] =>
+    sb.linked.map((l) => {
+      const o = linkOrdersById.get(l.order_id);
+      const it = o?.items.find((x) => x.item_id === l.item_id);
+      return {
+        key: linkKey(l),
+        order_id: l.order_id,
+        item_id: l.item_id,
+        order_number: o?.order_number ?? null,
+        product: it?.product ?? "",
+        product_id: it?.product_id ?? "",
+        unit_price: it?.unit_price ?? 0,
+        qty: l.qty,
+        max: availableOf(l.order_id, l.item_id) + l.qty,
+        missing: linksLoaded && !it,
+      };
+    });
+  // This order's items that another order's batch carries, and how many.
+  const inbound = orderId ? inboundLinks({ id: orderId }, linkOrders) : new Map<string, InboundLink[]>();
+  const inboundQty = (itemId: string) => (inbound.get(itemId) ?? []).reduce((n, l) => n + l.qty, 0);
+  // Units of an item that actually ship in THIS order's own delivery.
+  const shipQty = (it: ItemRow) => Math.max(0, (parseFloat(it.qty) || 0) - inboundQty(it.item_id));
 
   // J&T quote for the shipping address, same endpoint as checkout. The ids are
   // worked out from the province/city names the order stores.
@@ -587,10 +797,11 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
     enabled: form.delivery_method === JNT,
     provinceId: shipProvinceId,
     cityId: shipCityId,
+    // Only the items that stay in the main order; sub orders get their own rate.
     items: form.items
-      .filter((it) => it.product_id && (parseFloat(it.qty) || 0) > 0)
-      .map((it) => ({ product_id: it.product_id, qty: parseFloat(it.qty) || 0 })),
-    goodsValue: total,
+      .filter((it) => it.sub_order_id === "" && it.product_id && shipQty(it) > 0)
+      .map((it) => ({ product_id: it.product_id, qty: shipQty(it) })),
+    goodsValue: Math.max(0, mainSubtotal - discountAmt),
   });
   useEffect(() => {
     const q = shippingQuote.quote;
@@ -603,8 +814,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
   // The screenshot may be for the full amount, the down payment or the
   // remaining balance, so it's checked against whichever one it matches.
   const addPaymentNote = (extraction: PaymentExtraction | null, duplicate: boolean) => {
-    const shipping = form.delivery_method === "Pickup" ? 0 : parseFloat(form.shipping_fee) || 0;
-    const full = total + shipping;
+    const full = total + deliveryTotal;
     const dp = parseFloat(form.down_payment) || 0;
     const candidates = [full, ...(dp > 0 && dp < full ? [dp, full - dp] : [])];
     const expected =
@@ -617,6 +827,11 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
     if (!form.name.trim()) {
       setNameError("Name is required.");
       setError("Please fix the highlighted field before saving.");
+      return;
+    }
+    const emptyAt = subOrders.findIndex((x) => x.linked.length === 0 && !form.items.some((it) => it.sub_order_id === x.id));
+    if (emptyAt >= 0) {
+      setError(`${batchName(emptyAt)} has no items. Move items into it or remove it before saving.`);
       return;
     }
     setNameError("");
@@ -632,7 +847,10 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
         payment_date: !paymentLinked && form.payment_date ? fromPHLocal(form.payment_date) : null,
         delivery_method: form.delivery_method || null,
         payment_method: form.payment_method || null,
-        shipping_fee: form.delivery_method === "Pickup" || !form.shipping_fee ? null : Number(form.shipping_fee),
+        // With sub orders this is the sum of every delivery fee (the main order's own fee is kept in sub_orders).
+        shipping_fee: subOrders.length > 0
+          ? (deliveryLines.some((l) => l.fee != null) ? deliveryTotal : null)
+          : form.delivery_method === "Pickup" || !form.shipping_fee ? null : Number(form.shipping_fee),
         tracking_number: form.tracking_number || null,
         official_receipt: form.official_receipt || null,
         discount: discountAmt,
@@ -659,7 +877,26 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
           unit_price: parseFloat(it.unit_price) || 0,
           subtotal: parseFloat(it.subtotal) || 0,
           ...(it.taxable !== null ? { taxable: it.taxable } : {}),
+          ...(it.sub_order_id ? { sub_order_id: it.sub_order_id } : {}),
+          item_id: it.item_id || newItemId(),
         })),
+        ...(subOrders.length > 0 || hasSubColumn
+          ? {
+              sub_orders: subOrders.length > 0
+                ? [
+                    { id: "main", name: "Main order", delivery_method: form.delivery_method || null, shipping_fee: mainFee },
+                    ...subOrders.map((x, n) => ({
+                      id: x.id,
+                      name: batchName(n),
+                      delivery_method: x.delivery_method || null,
+                      shipping_fee: feeOf(x.delivery_method, x.shipping_fee),
+                      tracking_number: x.delivery_method === "Pickup" ? null : x.tracking_number.trim() || null,
+                      linked_items: x.linked,
+                    })),
+                  ]
+                : [],
+            }
+          : {}),
         notes: form.notes.length > 0 ? form.notes : null,
         ...(orderId && (hasProofColumn || proofs.length > 0) ? { proof_images: proofs } : {}),
       };
@@ -689,6 +926,95 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
   }
 
   const statusLabel = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // One item as a single line: product, qty, unit price, subtotal, taxable and a "⋯" menu (Move to / Remove).
+  // With sub orders the row can also be dragged by its handle onto another batch.
+  const renderItem = (item: ItemRow, i: number) => {
+    const qtyNum = parseInt(item.qty) || 0;
+    const hasSubs = subOrders.length > 0;
+    const targets = [{ id: "", label: "Main order" }, ...subOrders.map((x, n) => ({ id: x.id, label: batchName(n) }))];
+    const menu: ActionMenuItem[] = [
+      ...(hasSubs
+        ? targets
+            .filter((t) => t.id !== item.sub_order_id)
+            .map((t) => ({ label: `Move to ${t.label}`, icon: "drive_file_move", onClick: () => moveItem(i, t.id) }))
+        : []),
+      ...(hasSubs && qtyNum > 1
+        ? [{ label: "Split quantity", icon: "call_split", onClick: () => { setSplitIdx(i); setSplitQty("1"); } }]
+        : []),
+      { label: "Remove", icon: "delete", destructive: true, onClick: () => removeItem(i), disabled: form.items.length === 1 },
+    ];
+    return (
+      <div
+        key={i}
+        className={cx("relative rounded-lg border border-line/30 bg-canvas p-3", dragIdx === i && "opacity-50")}
+        style={{ zIndex: form.items.length - i }}
+      >
+        <div className="flex items-start gap-2">
+          {hasSubs && (
+            <span
+              draggable
+              onDragStart={(e) => {
+                setDragIdx(i);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", String(i));
+              }}
+              onDragEnd={() => { setDragIdx(null); setDropGroup(null); }}
+              title="Drag to another batch"
+              aria-hidden
+              className="mt-6 flex h-9 w-6 shrink-0 cursor-grab items-center justify-center rounded text-accent/50 hover:bg-fg/[0.06] hover:text-fg active:cursor-grabbing"
+            >
+              <span className="material-symbols-outlined text-[20px]">drag_indicator</span>
+            </span>
+          )}
+          <div className="grid min-w-0 flex-1 grid-cols-2 items-end gap-3 md:grid-cols-[minmax(0,1fr)_5rem_7rem_6.5rem_auto]">
+            <div className="col-span-2 md:col-span-1">
+              <ProductCombobox value={item.product_id} onChange={(id) => selectProduct(i, id)} products={products} fallbackLabel={item.product} />
+            </div>
+            <Input label="Qty" value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} type="number" min="1" className="text-center" />
+            <Input label="Unit price (₱)" value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} type="number" min="0" placeholder="0" />
+            <div>
+              <p className="ui-label mb-1.5">Subtotal</p>
+              <p className="flex h-9 items-center text-[14px] font-bold tabular-nums text-primary">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
+            </div>
+            <TaxableToggle compact value={item.taxable} productDefault={productTaxable(item.product_id)} onChange={(v) => setItemTaxable(i, v)} className="col-span-2 md:col-span-1" />
+          </div>
+          <div className="shrink-0 self-start">
+            <ActionMenu label={`More actions for item ${i + 1}`} items={menu} />
+          </div>
+        </div>
+        {(inbound.get(item.item_id) ?? []).map((l, k) => (
+          <p key={k} className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[12px] text-info">
+            <span className="material-symbols-outlined text-[14px]" aria-hidden>link</span>
+            {l.qty} of {qtyNum} ship with{" "}
+            <a href={`/admin/orders/${l.owner_id}`} className="underline underline-offset-2">
+              Order {l.owner_number != null ? `#${l.owner_number}` : ""}
+            </a>
+            · {l.batch_label}
+            {l.delivery_method ? ` · ${l.delivery_method}` : ""}
+            {l.tracking_number ? ` · Tracking ${l.tracking_number}` : ""}
+          </p>
+        ))}
+        {splitIdx === i && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-accent/70">
+            Move
+            <input
+              type="number"
+              min={1}
+              max={qtyNum - 1}
+              value={splitQty}
+              onChange={(e) => setSplitQty(e.target.value)}
+              aria-label="Quantity to split off"
+              className={cx(inputClass, "h-9 w-20 text-center")}
+            />
+            of {qtyNum} into a new line, which you can then move to another batch
+            <Button size="sm" onClick={() => splitItem(i, parseInt(splitQty))}>Split</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSplitIdx(null)}>Cancel</Button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -788,7 +1114,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
             {form.delivery_method !== "Pickup" && (
               <div>
                 <Input
-                  label="Shipping fee (₱)"
+                  label={subOrders.length > 0 ? "Main order delivery fee (₱)" : "Shipping fee (₱)"}
                   value={form.shipping_fee}
                   onChange={(e) => set$("shipping_fee", e.target.value)}
                   placeholder="TBA"
@@ -821,37 +1147,85 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
       </Card>
 
       {/* Items */}
-      <Card>
+      <Card className={cx(dropGroup === "" && "ring-2 ring-primary")}>
         <CardHeader
-          title="Items"
-          actions={<Button variant="outline" size="sm" icon="add" onClick={addItem}>Add item</Button>}
+          title={subOrders.length > 0 ? "Main order items" : "Items"}
+          description={subOrders.length > 0 ? undefined : "Add a batch to ship some of these items separately, each with its own delivery fee and tracking number."}
+          actions={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="outline" size="sm" icon="call_split" onClick={addSubOrder}>Add batch</Button>
+              <Button variant="outline" size="sm" icon="add" onClick={() => addItem()}>Add item</Button>
+            </div>
+          }
         />
 
-        <div className="space-y-3">
-          {form.items.map((item, i) => (
-            <div key={i} className="relative space-y-3 rounded-lg border border-line/30 bg-canvas p-3" style={{ zIndex: form.items.length - i }}>
-              <ProductCombobox value={item.product_id} onChange={(id) => selectProduct(i, id)} products={products} fallbackLabel={item.product} />
-              <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[6rem_1fr_1fr_auto] md:grid-cols-[6rem_1fr_1fr_auto_auto]">
-                <Input label="Qty" value={item.qty} onChange={(e) => setItem(i, "qty", e.target.value)} type="number" min="1" className="text-center" />
-                <Input label="Unit price (₱)" value={item.unit_price} onChange={(e) => setItem(i, "unit_price", e.target.value)} type="number" min="0" placeholder="0" />
-                <div>
-                  <p className="ui-label mb-1.5">Subtotal</p>
-                  <p className="flex h-9 items-center text-[14px] font-bold tabular-nums text-primary">₱{(parseFloat(item.subtotal) || 0).toLocaleString()}</p>
-                </div>
-                <TaxableToggle value={item.taxable} productDefault={productTaxable(item.product_id)} onChange={(v) => setItemTaxable(i, v)} className="col-span-2 sm:col-span-1 sm:min-w-44" />
-                <div className="flex justify-end max-md:col-span-2 max-sm:order-last sm:col-span-4 md:col-span-1">
-                  <IconButton icon="delete" label={`Remove item ${i + 1}`} onClick={() => removeItem(i)} disabled={form.items.length === 1} />
-                </div>
-              </div>
-            </div>
-          ))}
+        <div
+          className="space-y-3"
+          onDragOver={(e) => allowDrop(e, "")}
+          onDragLeave={() => setDropGroup(null)}
+          onDrop={(e) => dropOn(e, "")}
+        >
+          {groupItems("").map(({ it, i }) => renderItem(it, i))}
+          {subOrders.length > 0 && groupItems("").length === 0 && (
+            <p className="rounded-lg border-2 border-dashed border-line/40 py-4 text-center text-[13px] text-accent/60">
+              No items left in the main order. Drag items back here to move them.
+            </p>
+          )}
         </div>
+      </Card>
 
-        <div className="ml-auto mt-6 max-w-xs space-y-2 border-t border-line/20 pt-4">
+      {subOrders.map((sub, n) => (
+        <SubOrderCard
+          key={sub.id}
+          index={n}
+          sub={sub}
+          onChange={(patch) => patchSubOrder(sub.id, patch)}
+          onRemove={() => removeSubOrder(sub.id)}
+          provinceId={shipProvinceId}
+          cityId={shipCityId}
+          quoteItems={[
+            ...groupItems(sub.id)
+              .filter(({ it }) => it.product_id && shipQty(it) > 0)
+              .map(({ it }) => ({ product_id: it.product_id, qty: shipQty(it) })),
+            ...linkedDetail(sub)
+              .filter((r) => !r.missing && r.product_id)
+              .map((r) => ({ product_id: r.product_id, qty: r.qty })),
+          ]}
+          goodsValue={groupSubtotal(sub.id) + linkedDetail(sub).reduce((n, r) => n + (r.missing ? 0 : r.unit_price * r.qty), 0)}
+          itemsKey={JSON.stringify([groupItems(sub.id).map(({ it }) => [it.product_id, it.qty]), sub.linked])}
+          deliveryMethods={DELIVERY_METHODS}
+          jnt={JNT}
+          isDropTarget={dropGroup === sub.id}
+          onDragOver={(e) => allowDrop(e, sub.id)}
+          onDragLeave={() => setDropGroup(null)}
+          onDrop={(e) => dropOn(e, sub.id)}
+          onAddItem={() => addItem(sub.id)}
+          itemCount={groupItems(sub.id).length + sub.linked.length}
+          subtotal={groupSubtotal(sub.id)}
+          canLink={!!form.customer_id}
+          candidates={candidates}
+          linkedRows={linkedDetail(sub)}
+          onAddLink={(c, qty) => addLink(sub.id, c, qty)}
+          onLinkQty={(key, qty) => setLinkQty(sub.id, key, qty)}
+          onRemoveLink={(key) => removeLink(sub.id, key)}
+        >
+          {groupItems(sub.id).map(({ it, i }) => renderItem(it, i))}
+        </SubOrderCard>
+      ))}
+
+      {/* Totals */}
+      <Card>
+        <div className="ml-auto max-w-sm space-y-2">
           <div className="flex justify-between text-[14px] tabular-nums">
             <span className="text-accent/70">Subtotal</span>
             <span className="text-fg">₱{itemsSubtotal.toLocaleString()}</span>
           </div>
+          {deliveryLines.map((l) => (
+            <div key={l.key} className="flex justify-between gap-3 text-[14px] tabular-nums">
+              <span className="text-accent/70">{l.label}</span>
+              <span className="text-fg">{l.fee == null ? "TBA" : l.fee === 0 ? "Free" : `₱${l.fee.toLocaleString()}`}</span>
+            </div>
+          ))}
           {discountAmt > 0 && (
             <div className="flex justify-between text-[14px] tabular-nums">
               <span className="text-accent/70">Discount</span>
@@ -860,8 +1234,12 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
           )}
           <div className="flex items-baseline justify-between border-t border-line/20 pt-2">
             <span className="ui-label">Total</span>
-            <span className="text-[22px] font-semibold tabular-nums text-primary">₱{total.toLocaleString()}</span>
+            <span className="text-[22px] font-semibold tabular-nums text-primary">₱{grandTotal.toLocaleString()}</span>
           </div>
+          {deliveryPending && <p className="ui-helper text-right">Doesn&apos;t include delivery fees that are still TBA.</p>}
+          {inbound.size > 0 && (
+            <p className="ui-helper text-right">Some items ship in another order&apos;s batch. Their delivery fee is charged on that order.</p>
+          )}
         </div>
       </Card>
 

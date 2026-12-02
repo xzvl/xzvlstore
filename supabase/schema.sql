@@ -364,3 +364,18 @@ ALTER TABLE ledger ENABLE ROW LEVEL SECURITY;
 -- A flaker can still buy through /checkout but can't place orders on /pre-order.
 -- ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_flaker boolean NOT NULL DEFAULT false;
 -- ALTER TABLE customers ADD COLUMN IF NOT EXISTS flaker_reason text;
+
+-- ─── Sub orders (run this against the live DB) ────────────────────────────────
+-- An order can be split into sub orders: groups of its items that ship separately,
+-- each with its own delivery method and delivery fee. Each item in orders.items
+-- carries an optional "sub_order_id". This column holds the groups:
+--   [{ "id": "main", "name": "Main order", "delivery_method": "J&T Express", "shipping_fee": 120 },
+--    { "id": "sub_x1", "name": "Sub order 1", "delivery_method": "J&T Express", "shipping_fee": 95 }]
+-- It stays '[]' for orders without sub orders. When it isn't empty, orders.shipping_fee
+-- is the SUM of every delivery fee, so totals elsewhere stay right; the "main" entry
+-- keeps the main order's own fee.
+-- A batch can also carry items of the same customer's OTHER orders, so one delivery fee
+-- covers them: "linked_items": [{ "order_id": "<uuid>", "item_id": "it_ab12", "qty": 2 }].
+-- The item stays on its own order (and is billed there); items are matched by the stable
+-- "item_id" each line in orders.items carries. No extra column or table is needed.
+-- ALTER TABLE orders ADD COLUMN IF NOT EXISTS sub_orders jsonb NOT NULL DEFAULT '[]';

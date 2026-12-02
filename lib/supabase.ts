@@ -16,6 +16,10 @@ export type OrderItem = {
   subtotal: number;
   /** Per-item taxable override set on the order. Missing = follow the product's own `taxable`. */
   taxable?: boolean;
+  /** Which sub order this item ships in (an id from Order.sub_orders). Missing = the main order. */
+  sub_order_id?: string;
+  /** Stable id of this line. Another order's batch links to the item by it. */
+  item_id?: string;
   /** Current product thumbnail, attached at read time for display — not stored on the row. */
   image?: string | null;
   /** Current product slug, attached at read time for linking to /product/[slug] — not stored on the row. */
@@ -65,8 +69,28 @@ export type Order = {
   payment_reference?: string | null;
   /** What OCR read from the proof of payment and whether it matched. */
   payment_verification?: PaymentVerification | null;
+  /**
+   * Groups of items that ship separately, each with its own delivery fee. Empty/missing = no
+   * sub orders. When set, shipping_fee is the sum of every group's fee; the "main" entry
+   * holds the main order's own fee.
+   */
+  sub_orders?: SubOrderInfo[];
   /** False = this order's /admin/ledger row is left out of the totals. Missing = on. */
   ledger_computed?: boolean;
+};
+
+/** Items of the customer's OTHER orders that ship in a batch. They stay on (and are billed with) their own order. */
+export type LinkedItem = { order_id: string; item_id: string; qty: number };
+
+export type SubOrderInfo = {
+  id: string;
+  name: string;
+  delivery_method: string | null;
+  shipping_fee: number | null;
+  /** The batch's own waybill / tracking number. */
+  tracking_number?: string | null;
+  /** Items of other orders (same customer) that ship in this batch, so one delivery fee covers them. */
+  linked_items?: LinkedItem[];
 };
 
 export type OrderProofType = "payment" | "purchase";

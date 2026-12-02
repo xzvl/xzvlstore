@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { Order } from "@/lib/supabase";
+import { batchFeeText, inboundLinks, orderBatches } from "@/lib/sub-orders";
 import { useAccount } from "@/components/account/AccountProvider";
 import {
   CARD, CardHeader, ItemThumb, OrderProgress, OrderTotalInline, StatusBadge,
@@ -26,8 +27,56 @@ function getTrackingUrl(deliveryMethod: string, trackingNumber: string): string 
   }
 }
 
+// An order's items as a table (the whole order, or one batch of it).
+function ItemsTable({ items }: { items: Order["items"] }) {
+  return (
+                        <table className="w-full text-[13px]">
+                          <thead>
+                            <tr className="text-left text-[12px] font-medium text-fg/45 border-b border-line/15">
+                              <th className="py-2 pr-2 font-medium" colSpan={2}>Item</th>
+                              <th className="py-2 font-medium text-center w-12">Qty</th>
+                              <th className="py-2 font-medium text-right">Subtotal</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-line/10">
+                            {items.map((item, i) => (
+                              <tr key={i}>
+                                <td className="py-2 pr-3 w-9">
+                                  {item.slug ? (
+                                    <Link href={`/product/${item.slug}`}>
+                                      <ItemThumb src={item.image} alt={item.product} />
+                                    </Link>
+                                  ) : (
+                                    <ItemThumb src={item.image} alt={item.product} />
+                                  )}
+                                </td>
+                                <td className="py-2 text-fg">
+                                  {item.slug ? (
+                                    <Link href={`/product/${item.slug}`} className="hover:text-primary hover:underline underline-offset-2 transition-colors">
+                                      {item.product}
+                                    </Link>
+                                  ) : (
+                                    item.product
+                                  )}
+                                </td>
+                                <td className="py-2 text-center text-fg/70 tabular-nums">×{item.qty}</td>
+                                <td className="py-2 text-right text-fg tabular-nums">{peso(item.subtotal)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+  );
+}
+
 export default function OrdersPage() {
   const { orders } = useAccount();
+  // Batches can carry items of the customer's other orders, so linked items are looked up across all orders.
+  const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
+  const linkedElsewhere = useMemo(() => {
+    const ids = new Set<string>();
+    for (const o of orders) for (const sb of o.sub_orders ?? []) for (const l of sb.linked_items ?? []) ids.add(l.order_id);
+    return ids;
+  }, [orders]);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   return (
@@ -69,6 +118,13 @@ export default function OrdersPage() {
                     <span className="text-[14px] font-semibold text-fg tabular-nums">
                       {order.order_number != null ? `Order #${order.order_number}` : "Order"}
                       <span className="block text-[12px] font-normal text-fg/45">{formatDate(order.created_at)}</span>
+                      {(() => {
+                        const b = orderBatches(order, ordersById);
+                        return b ? <span className="block text-[12px] font-normal text-primary">Ships in {b.length} deliveries</span> : null;
+                      })()}
+                      {linkedElsewhere.has(order.id) && (
+                        <span className="block text-[12px] font-normal text-primary">Ships with another order</span>
+                      )}
                     </span>
                     <span className="hidden md:block min-w-0 text-[12px] text-fg/55 truncate">
                       {order.items.map(it => `${it.product} ×${it.qty}`).join(", ")}
@@ -87,41 +143,81 @@ export default function OrdersPage() {
                         <OrderProgress status={order.status} />
                       </div>
                       <div className="min-w-0">
-                        <table className="w-full text-[13px]">
-                          <thead>
-                            <tr className="text-left text-[12px] font-medium text-fg/45 border-b border-line/15">
-                              <th className="py-2 pr-2 font-medium" colSpan={2}>Item</th>
-                              <th className="py-2 font-medium text-center w-12">Qty</th>
-                              <th className="py-2 font-medium text-right">Subtotal</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-line/10">
-                            {order.items.map((item, i) => (
-                              <tr key={i}>
-                                <td className="py-2 pr-3 w-9">
-                                  {item.slug ? (
-                                    <Link href={`/product/${item.slug}`}>
-                                      <ItemThumb src={item.image} alt={item.product} />
-                                    </Link>
-                                  ) : (
-                                    <ItemThumb src={item.image} alt={item.product} />
-                                  )}
-                                </td>
-                                <td className="py-2 text-fg">
-                                  {item.slug ? (
-                                    <Link href={`/product/${item.slug}`} className="hover:text-primary hover:underline underline-offset-2 transition-colors">
-                                      {item.product}
-                                    </Link>
-                                  ) : (
-                                    item.product
-                                  )}
-                                </td>
-                                <td className="py-2 text-center text-fg/70 tabular-nums">×{item.qty}</td>
-                                <td className="py-2 text-right text-fg tabular-nums">{peso(item.subtotal)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                        {(() => {
+                          const batches = orderBatches(order, ordersById);
+                          if (!batches) return <ItemsTable items={order.items} />;
+                          return (
+                            <div className="space-y-3">
+                              {batches.map(b => {
+                                const url = b.tracking_number && b.delivery_method ? getTrackingUrl(b.delivery_method, b.tracking_number) : "";
+                                return (
+                                  <div key={b.id} className="rounded-ctl bg-panel ring-1 ring-line/15 p-3 md:p-4">
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px]">
+                                      <span className="text-[13px] font-semibold text-fg">{b.label}</span>
+                                      <span className="text-fg/60">{b.delivery_method ?? "Delivery TBA"}</span>
+                                      <span className="tabular-nums text-fg/60">
+                                        Delivery fee <span className="text-fg">{batchFeeText(b)}</span>
+                                      </span>
+                                    </div>
+                                    {b.delivery_method !== "Pickup" && (
+                                      <p className="mb-2 text-[12px] text-fg/60">
+                                        Tracking:{" "}
+                                        {b.tracking_number
+                                          ? url
+                                            ? <a href={url} target="_blank" rel="noopener noreferrer" className="tabular-nums text-primary hover:underline underline-offset-2">{b.tracking_number}</a>
+                                            : <span className="tabular-nums text-fg">{b.tracking_number}</span>
+                                          : <span className="text-fg/50">not available yet</span>}
+                                      </p>
+                                    )}
+                                    {b.items.length > 0 && <ItemsTable items={b.items} />}
+                                    {b.linked.length > 0 && (
+                                      <div className={b.items.length > 0 ? "mt-3" : ""}>
+                                        <p className="mb-1 text-[12px] text-fg/45">Also in this delivery, from your other orders</p>
+                                        <ul className="space-y-0.5 text-[13px]">
+                                          {b.linked.map(l => (
+                                            <li key={`${l.order_id}:${l.item_id}`} className="text-fg">
+                                              {l.product} <span className="tabular-nums text-fg/60">×{l.qty}</span>
+                                              <span className="text-fg/50"> · Order {l.order_number != null ? `#${l.order_number}` : ""}</span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
+                        {(() => {
+                          const inbound = inboundLinks(order, orders);
+                          if (inbound.size === 0) return null;
+                          return (
+                            <div className="mt-4 space-y-1.5">
+                              <p className="text-[12px] font-medium text-fg/45">Shipping with your other orders</p>
+                              {order.items.flatMap(it =>
+                                (inbound.get(it.item_id ?? "") ?? []).map((l, k) => {
+                                  const url = l.tracking_number && l.delivery_method ? getTrackingUrl(l.delivery_method, l.tracking_number) : "";
+                                  return (
+                                    <p key={`${it.item_id}-${k}`} className="text-[12px] leading-relaxed text-fg/80">
+                                      {it.product} <span className="tabular-nums text-fg/60">×{l.qty}</span> ships with Order{" "}
+                                      {l.owner_number != null ? `#${l.owner_number}` : ""} · {l.batch_label}
+                                      {l.tracking_number && (
+                                        <>
+                                          {" · Tracking "}
+                                          {url
+                                            ? <a href={url} target="_blank" rel="noopener noreferrer" className="tabular-nums text-primary hover:underline underline-offset-2">{l.tracking_number}</a>
+                                            : <span className="tabular-nums text-fg">{l.tracking_number}</span>}
+                                        </>
+                                      )}
+                                    </p>
+                                  );
+                                })
+                              )}
+                              <p className="text-[12px] text-fg/50">The delivery fee for these is charged on the other order.</p>
+                            </div>
+                          );
+                        })()}
                         {order.notes?.length > 0 && (
                           <div className="mt-4 space-y-1.5">
                             <p className="text-[12px] font-medium text-fg/45">Notes</p>
@@ -139,7 +235,7 @@ export default function OrdersPage() {
                             <dd className="text-fg text-right">{order.delivery_method}</dd>
                           </div>
                         )}
-                        {order.delivery_method && order.tracking_number && (
+                        {order.delivery_method && order.tracking_number && !orderBatches(order, ordersById) && (
                           <div className="flex justify-between gap-3">
                             <dt className="text-fg/70">Tracking</dt>
                             <dd className="text-right tabular-nums break-all">
@@ -160,7 +256,7 @@ export default function OrdersPage() {
                         )}
                         {order.delivery_method && order.delivery_method !== "Pickup" && (
                           <div className="flex justify-between gap-3">
-                            <dt className="text-fg/70">Shipping fee</dt>
+                            <dt className="text-fg/70">{orderBatches(order, ordersById) ? "Delivery fees (total)" : "Shipping fee"}</dt>
                             <dd className="text-fg tabular-nums">{order.shipping_fee != null ? peso(order.shipping_fee) : "TBA"}</dd>
                           </div>
                         )}

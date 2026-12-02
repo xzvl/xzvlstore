@@ -12,11 +12,14 @@ export default function TaxableToggle({
   productDefault,
   onChange,
   className = "",
+  compact = false,
 }: {
   value: boolean | null;
   productDefault: boolean;
   onChange: (next: boolean | null) => void;
   className?: string;
+  /** Hide the helper line so the switch fits on one row. */
+  compact?: boolean;
 }) {
   const on = value ?? productDefault;
   return (
@@ -24,7 +27,7 @@ export default function TaxableToggle({
       className={className}
       checked={on}
       label="Taxable"
-      description={value === null ? "Follows the product setting" : "Overridden for this item"}
+      description={compact ? undefined : value === null ? "Follows the product setting" : "Overridden for this item"}
       onChange={(next) => onChange(next === productDefault ? null : next)}
     />
   );

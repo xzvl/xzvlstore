@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { adjustStock, DEDUCTING_STATUSES } from "@/lib/stock";
+import { validateLinks } from "@/lib/sub-orders-server";
 
 export async function GET(
   _req: NextRequest,
@@ -27,6 +28,16 @@ export async function PATCH(
     .single();
   if (fetchError || !existing) return NextResponse.json({ error: "Order not found." }, { status: 404 });
 
+  // Batches may link items of the customer's other orders — check they're still shippable.
+  if (Array.isArray(body.sub_orders)) {
+    const linkError = await validateLinks(
+      id,
+      { customer_id: body.customer_id ?? existing.customer_id ?? null, email: body.email ?? existing.email ?? null },
+      body.sub_orders
+    );
+    if (linkError) return NextResponse.json({ error: linkError }, { status: 400 });
+  }
+
   const updates: Record<string, unknown> = {};
   const fields = [
     "name", "email", "phone", "location", "facebook", "status", "estimated_total",
@@ -36,13 +47,16 @@ export async function PATCH(
     "billing_postcode", "billing_region", "billing_phone",
     "shipping_address_1", "shipping_address_2", "shipping_city", "shipping_state",
     "shipping_postcode", "shipping_region", "shipping_phone",
-    "notes", "proof_images",
+    "notes", "proof_images", "sub_orders",
   ];
   for (const f of fields) {
     if (body[f] !== undefined) updates[f] = body[f];
   }
   const newDeliveryMethod = body.delivery_method !== undefined ? body.delivery_method : existing.delivery_method;
-  if (newDeliveryMethod === "Pickup") updates.shipping_fee = null;
+  // A pickup main order has no fee, unless sub orders still ship with fees of their own.
+  const subs = body.sub_orders ?? existing.sub_orders;
+  const hasSubOrders = Array.isArray(subs) && subs.length > 0;
+  if (newDeliveryMethod === "Pickup" && !hasSubOrders) updates.shipping_fee = null;
 
   const { data, error } = await supabase
     .from("orders")

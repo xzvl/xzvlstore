@@ -10,6 +10,7 @@ import { ORDERS_FILTER_KEY } from "./_form";
 import { sizedImageUrl } from "@/lib/image-sizes";
 import { withHttps } from "@/lib/url";
 import { itemIsTaxable } from "@/lib/taxable-items";
+import { batchFeeText, inboundLinks, orderBatches, type OrderBatch } from "@/lib/sub-orders";
 import {
   ActionMenu,
   Button,
@@ -318,7 +319,12 @@ ${productLines}${shippingLine}
 Payment Summary
 • Total Order Amount — ₱${grandTotal.toLocaleString()}${discountLine}${downPaymentLine}${amountDueLine}
 
-Please send your payment to:
+${paymentInstructions(order)}`;
+}
+
+// Payment instructions + shipping confirmation, shared by the "To pay" messages.
+function paymentInstructions(order: Order): string {
+  return `Please send your payment to:
 
 GCash
 Ed Paulo Pedro
@@ -337,6 +343,60 @@ If any of the information above needs to be updated, please let us know as soon 
 Once your payment has been confirmed, we'll pack and ship your order right away.
 
 Thank you for your support!`;
+}
+
+// ─── Per-batch messages ───────────────────────────────────────────────────────
+
+// Notify for one batch: the items in it, including ones from the customer's other orders.
+function batchNotifyMessageText(order: Order, b: OrderBatch): string {
+  const products = [
+    ...b.items.map((it) => `${it.product} (x${it.qty})`),
+    ...b.linked.map((l) => `${l.product} (x${l.qty})`),
+  ].join(", ");
+  return `Good day,
+
+We're happy to let you know that your ${products} (${b.label}) is expected to arrive this week or next week. Please prepare your remaining balance so we can process this delivery as soon as it arrives.
+
+Please note that once we notify you that your order has arrived, the remaining balance must be settled within 24 hours. Failure to complete the payment within 24 hours will result in your order being automatically canceled.
+
+We'd also like to confirm that your shipping information is correct:
+
+Name: ${order.name}
+Phone: ${order.phone}
+Address: ${fullAddress(order)}
+
+Please let us know if any of the information above needs to be updated. Thank you!`;
+}
+
+// To pay for one batch: its own items plus its own delivery fee. Items of other orders that ride in
+// the batch are listed but billed on their own orders. The order's discount and down payment are not
+// applied here — they belong to the order as a whole.
+function batchToPayMessageText(order: Order, b: OrderBatch): string {
+  const pickup = b.delivery_method === "Pickup";
+  const fee = pickup ? 0 : b.shipping_fee;
+  const goods = b.items.reduce((sum, it) => sum + it.subtotal, 0);
+  const productLines = [
+    ...b.items.map((it) => `• ${it.product} (x${it.qty}) — ₱${it.subtotal.toLocaleString()}`),
+    ...b.linked.map(
+      (l) => `• ${l.product} (x${l.qty}) — included, paid on order ${l.order_number != null ? "#" + l.order_number : ""}`.trim()
+    ),
+  ].join("\n");
+  const shippingLine = pickup ? "" : fee != null ? `\n• Shipping Fee — ₱${fee.toLocaleString()}` : "\n• Shipping Fee — to be confirmed";
+  const amountDue = goods + (fee ?? 0);
+  const intro =
+    order.status === "pending" ? "Thank you for your order!" : "Your order has arrived and is now ready for shipment.";
+
+  return `Good day,
+
+${intro}
+
+Order Summary — ${b.label}
+${productLines}${shippingLine}
+
+Payment Summary
+• Total Amount Due — ₱${amountDue.toLocaleString()}
+
+${paymentInstructions(order)}`;
 }
 
 function CopyIconButton({ text, label = "Copy" }: { text: string; label?: string }) {
@@ -427,6 +487,32 @@ function Detail({ label, value, copy }: { label: string; value: React.ReactNode;
   );
 }
 
+// An order's items as a table (the whole order, or one batch of it).
+function OrderItemsTable({ items }: { items: Order["items"] }) {
+  return (
+    <table className="w-full text-[14px]">
+      <thead>
+        <tr className="border-b border-line/20 text-[12px] text-accent/70">
+          <th scope="col" className="w-12 pb-2"><span className="sr-only">Image</span></th>
+          <th scope="col" className="pb-2 text-left font-medium">Product</th>
+          <th scope="col" className="pb-2 text-center font-medium">Qty</th>
+          <th scope="col" className="pb-2 text-right font-medium">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item, i) => (
+          <tr key={i} className="border-b border-line/10">
+            <td className="py-2 pr-2"><ItemThumb src={item.image} alt={item.product} /></td>
+            <td className="min-w-0 break-words py-2 pr-2 text-fg">{item.product}</td>
+            <td className="py-2 text-center tabular-nums text-accent/70">{item.qty}</td>
+            <td className="py-2 text-right tabular-nums text-primary">₱{item.subtotal.toLocaleString()}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 function AdminOrdersPageInner() {
@@ -485,6 +571,15 @@ function AdminOrdersPageInner() {
   const [exportOpen, setExportOpen] = useState(false);
   const [quickEdit, setQuickEdit] = useState<Order | null>(null);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
+
+  // Batches can carry items of the customer's other orders, so linked items are looked up across all orders.
+  const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
+  // Orders whose items ship in another order's batch.
+  const linkedElsewhere = useMemo(() => {
+    const ids = new Set<string>();
+    for (const o of orders) for (const sb of o.sub_orders ?? []) for (const l of sb.linked_items ?? []) ids.add(l.order_id);
+    return ids;
+  }, [orders]);
 
   // All orders are loaded once and the status tab filters client-side, so the
   // tab count badges and the Default (multi-status) tab share one data set.
@@ -814,6 +909,13 @@ function AdminOrdersPageInner() {
                             </p>
                             <AccountFlagTag flag={accountFlag} />
                             {order.location && <span className="text-[13px] text-accent/70">{order.location}</span>}
+                            {(() => {
+                              const b = orderBatches(order, ordersById);
+                              return b ? <StatusBadge tone="info" icon="call_split">Split · {b.length} deliveries</StatusBadge> : null;
+                            })()}
+                            {linkedElsewhere.has(order.id) && (
+                              <StatusBadge tone="info" icon="link">Ships with another order</StatusBadge>
+                            )}
                           </div>
                           {order.items.length > 0 && (
                             <ul className="mt-1 flex flex-col gap-0.5 md:flex-row md:flex-wrap md:gap-x-3">
@@ -870,35 +972,111 @@ function AdminOrdersPageInner() {
                           {order.official_receipt && <Detail label="Official receipt" value={order.official_receipt} />}
                           {order.delivery_method && <Detail label="Delivery" value={order.delivery_method} />}
                           {order.delivery_method && order.delivery_method !== "Pickup" && (
-                            <Detail label="Shipping fee" value={order.shipping_fee != null ? `₱${order.shipping_fee.toLocaleString()}` : "TBA"} />
+                            <Detail label={orderBatches(order, ordersById) ? "Delivery fees (total)" : "Shipping fee"} value={order.shipping_fee != null ? `₱${order.shipping_fee.toLocaleString()}` : "TBA"} />
                           )}
                           {order.payment_method && <Detail label="Payment" value={order.payment_method} />}
                           <Detail label="Payment date" value={formatDate(order.payment_date ?? order.created_at)} />
                         </dl>
 
-                        <div>
-                          <h3 className="ui-label mb-2">Items</h3>
-                          <table className="w-full text-[14px]">
-                            <thead>
-                              <tr className="border-b border-line/20 text-[12px] text-accent/70">
-                                <th scope="col" className="w-12 pb-2"><span className="sr-only">Image</span></th>
-                                <th scope="col" className="pb-2 text-left font-medium">Product</th>
-                                <th scope="col" className="pb-2 text-center font-medium">Qty</th>
-                                <th scope="col" className="pb-2 text-right font-medium">Subtotal</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {order.items.map((item, i) => (
-                                <tr key={i} className="border-b border-line/10">
-                                  <td className="py-2 pr-2"><ItemThumb src={item.image} alt={item.product} /></td>
-                                  <td className="min-w-0 break-words py-2 pr-2 text-fg">{item.product}</td>
-                                  <td className="py-2 text-center tabular-nums text-accent/70">{item.qty}</td>
-                                  <td className="py-2 text-right tabular-nums text-primary">₱{item.subtotal.toLocaleString()}</td>
-                                </tr>
+                        {(() => {
+                          const batches = orderBatches(order, ordersById);
+                          if (!batches) {
+                            return (
+                              <div>
+                                <h3 className="ui-label mb-2">Items</h3>
+                                <OrderItemsTable items={order.items} />
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="space-y-3">
+                              <h3 className="ui-label">Items by delivery</h3>
+                              {batches.map((b) => (
+                                <div key={b.id} className="rounded-lg border border-line/30 p-3">
+                                  <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                                    <span className="text-[14px] font-semibold text-fg">{b.label}</span>
+                                    <span className="text-accent/70">{b.delivery_method ?? "No delivery method"}</span>
+                                    <span className="tabular-nums text-accent/70">
+                                      Fee <span className="text-fg">{batchFeeText(b)}</span>
+                                    </span>
+                                    {b.delivery_method !== "Pickup" && (
+                                      <span className="flex items-center gap-1 tabular-nums text-accent/70">
+                                        Tracking{" "}
+                                        {b.tracking_number ? (
+                                          <>
+                                            <span className="text-fg">{b.tracking_number}</span>
+                                            <CopyIconButton text={b.tracking_number} label={`Copy ${b.label} tracking number`} />
+                                          </>
+                                        ) : (
+                                          <span>none yet</span>
+                                        )}
+                                      </span>
+                                    )}
+                                    {!NO_MESSAGE_STATUSES.includes(order.status) && (
+                                      <div className="flex w-full gap-2 sm:ml-auto sm:w-60" onClick={(e) => e.stopPropagation()}>
+                                        <CopyTextButton text={batchNotifyMessageText(order, b)} label="Notify" />
+                                        <CopyTextButton text={batchToPayMessageText(order, b)} label="To pay" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  {b.items.length > 0 && <OrderItemsTable items={b.items} />}
+                                  {b.linked.length > 0 && (
+                                    <div className={b.items.length > 0 ? "mt-3" : ""}>
+                                      <p className="mb-1 text-[12px] text-accent/70">From other orders (billed on their own orders)</p>
+                                      <ul className="space-y-0.5 text-[14px]">
+                                        {b.linked.map((l) => (
+                                          <li key={`${l.order_id}:${l.item_id}`} className="flex items-center gap-2.5 py-1">
+                                            <ItemThumb src={l.image} alt={l.product} />
+                                            <div className="min-w-0">
+                                              <p className="break-words text-fg">
+                                                {l.product} <span className="tabular-nums text-accent/70">×{l.qty}</span>
+                                              </p>
+                                              <p className="flex items-center gap-1 text-[12px] text-accent/70">
+                                                <span className="material-symbols-outlined text-[14px] text-info" aria-hidden>link</span>
+                                                From Order {l.order_number != null ? `#${l.order_number}` : ""}
+                                              </p>
+                                            </div>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </div>
+                                  )}
+                                </div>
                               ))}
-                            </tbody>
-                          </table>
-                        </div>
+                            </div>
+                          );
+                        })()}
+
+                        {(() => {
+                          const inbound = inboundLinks(order, orders);
+                          if (inbound.size === 0) return null;
+                          return (
+                            <div>
+                              <h3 className="ui-label mb-2">Shipping with other orders</h3>
+                              <ul className="space-y-1 text-[14px]">
+                                {order.items.flatMap((it) =>
+                                  (inbound.get(it.item_id ?? "") ?? []).map((l, k) => (
+                                    <li key={`${it.item_id}-${k}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                      <ItemThumb src={it.image} alt={it.product} />
+                                      <span className="material-symbols-outlined text-[14px] text-info" aria-hidden>link</span>
+                                      <span className="text-fg">{it.product}</span>
+                                      <span className="tabular-nums text-accent/70">×{l.qty} ships with</span>
+                                      <a href={`/admin/orders/${l.owner_id}`} className="text-primary underline underline-offset-2">
+                                        Order {l.owner_number != null ? `#${l.owner_number}` : ""}
+                                      </a>
+                                      <span className="text-accent/70">
+                                        · {l.batch_label}
+                                        {l.delivery_method ? ` · ${l.delivery_method}` : ""}
+                                        {l.tracking_number ? ` · Tracking ${l.tracking_number}` : ""}
+                                      </span>
+                                    </li>
+                                  ))
+                                )}
+                              </ul>
+                              <p className="ui-helper mt-1">The delivery fee for these is charged on the other order.</p>
+                            </div>
+                          );
+                        })()}
 
                         <div className="ml-auto max-w-xs space-y-1">
                           {order.discount > 0 && (
