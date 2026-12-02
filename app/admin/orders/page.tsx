@@ -53,6 +53,16 @@ const BADGE_STATUSES = new Set<string>(DEFAULT_TAB_STATUSES);
 const matchesTab = (status: OrderStatus, tab: string) =>
   tab === "all" ? true : tab === "default" ? DEFAULT_TAB_STATUSES.includes(status) : status === tab;
 
+/** Each sub order (batch) of an order with its own status (an unset batch status follows the order's). */
+const batchStatusesOf = (o: Order) =>
+  (o.sub_orders ?? [])
+    .filter((x) => x.id !== "main")
+    .map((x, n) => ({ label: `Batch ${n + 1}`, status: (x.status || o.status) as OrderStatus }));
+
+/** An order shows under a tab when its own status matches, or when any of its batches' statuses does. */
+const matchesTabOrBatch = (o: Order, tab: string) =>
+  matchesTab(o.status, tab) || batchStatusesOf(o).some((b) => matchesTab(b.status, tab));
+
 const STATUS_TONES: Record<string, Tone> = {
   pending: "warning",
   "pre-order": "primary",
@@ -730,12 +740,15 @@ function AdminOrdersPageInner() {
       return d >= dateRange.from && d <= dateRange.to;
     });
 
+  // An order counts once under each status it has — its own and its batches'.
   const statusCounts = filteredOrders.reduce<Record<string, number>>((acc, o) => {
-    acc[o.status] = (acc[o.status] ?? 0) + 1;
+    for (const st of new Set<string>([o.status, ...batchStatusesOf(o).map((b) => b.status)])) {
+      acc[st] = (acc[st] ?? 0) + 1;
+    }
     return acc;
   }, {});
 
-  const visibleOrders = filteredOrders.filter((o) => matchesTab(o.status, status));
+  const visibleOrders = filteredOrders.filter((o) => matchesTabOrBatch(o, status));
 
   const filteredProductStats = productFilter !== "all"
     ? visibleOrders.reduce(
@@ -915,7 +928,7 @@ function AdminOrdersPageInner() {
                     key={order.id}
                     className={cx("relative overflow-hidden rounded-lg border", accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "border-line/30 bg-panel")}
                   >
-                    <div className="flex flex-col gap-3 px-3 py-3 pr-12 sm:px-4 sm:pr-12 md:flex-row md:items-center lg:pr-4">
+                    <div className="flex flex-col gap-3 px-3 py-3 pr-0 sm:px-4 sm:pr-12 md:flex-row md:items-center lg:pr-4">
                       <div className="flex min-w-0 flex-1 items-start gap-2">
                         <IconButton
                           icon={isOpen ? "expand_less" : "expand_more"}
@@ -960,6 +973,14 @@ function AdminOrdersPageInner() {
                         <div className="md:min-w-[96px] md:text-right">
                           <OrderTotalInline order={order} />
                         </div>
+                        {!matchesTab(order.status, status) &&
+                          batchStatusesOf(order)
+                            .filter((b) => matchesTab(b.status, status))
+                            .map((b) => (
+                              <StatusBadge key={b.label} tone={STATUS_TONES[b.status] ?? "neutral"} icon="call_split">
+                                {b.label} · {cap(b.status)}
+                              </StatusBadge>
+                            ))}
                         <button
                           type="button"
                           onClick={() => setStatusOrder(order)}
@@ -991,7 +1012,7 @@ function AdminOrdersPageInner() {
 
                     {isOpen && (
                       <div id={detailsId} className="space-y-4 border-t border-line/30 bg-panel px-3 py-4 sm:px-4">
-                        <dl className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-4">
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 lg:grid-cols-4">
                           <Detail label="Email" value={order.email} copy={order.email} />
                           <Detail label="Phone" value={order.phone} copy={stripPhonePrefix(order.phone)} />
                           <Detail label="Location" value={order.location} copy={fullAddress(order)} />
