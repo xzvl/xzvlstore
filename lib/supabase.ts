@@ -89,6 +89,8 @@ export type SubOrderInfo = {
   shipping_fee: number | null;
   /** The batch's own waybill / tracking number. */
   tracking_number?: string | null;
+  /** The batch's own status (same values as an order's). Missing = follows the order's status. */
+  status?: string | null;
   /** Items of other orders (same customer) that ship in this batch, so one delivery fee covers them. */
   linked_items?: LinkedItem[];
 };

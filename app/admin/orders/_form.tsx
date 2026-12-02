@@ -442,7 +442,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
           setFeeAuto(order.shipping_fee == null);
           // With sub orders, shipping_fee on the order is the sum of every delivery fee and
           // the main order's own fee is kept in sub_orders under the id "main".
-          type SavedSub = { id: string; name?: string; delivery_method?: string | null; shipping_fee?: number | null; tracking_number?: string | null; linked_items?: { order_id: string; item_id: string; qty: number }[] };
+          type SavedSub = { id: string; name?: string; delivery_method?: string | null; shipping_fee?: number | null; tracking_number?: string | null; status?: string | null; linked_items?: { order_id: string; item_id: string; qty: number }[] };
           const saved: SavedSub[] = Array.isArray(order.sub_orders) ? order.sub_orders : [];
           const extra = saved.filter((x) => x.id !== "main");
           const mainSaved = saved.find((x) => x.id === "main");
@@ -453,6 +453,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
             delivery_method: x.delivery_method ?? "",
             shipping_fee: x.shipping_fee != null ? String(x.shipping_fee) : "",
             tracking_number: x.tracking_number ?? "",
+            status: x.status || order.status || "pending",
             linked: Array.isArray(x.linked_items) ? x.linked_items : [],
           })));
           setHasSubColumn("sub_orders" in order);
@@ -665,7 +666,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
 
   const addSubOrder = () => {
     setFeeAuto(true);
-    setSubOrders((s) => [...s, newSubOrder(s.length + 1, form.delivery_method || JNT)]);
+    setSubOrders((s) => [...s, newSubOrder(s.length + 1, form.delivery_method || JNT, form.status)]);
   };
   const removeSubOrder = (id: string) => {
     setSubOrders((s) => s.filter((x) => x.id !== id));
@@ -891,6 +892,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
                       delivery_method: x.delivery_method || null,
                       shipping_fee: feeOf(x.delivery_method, x.shipping_fee),
                       tracking_number: x.delivery_method === "Pickup" ? null : x.tracking_number.trim() || null,
+                      status: x.status,
                       linked_items: x.linked,
                     })),
                   ]
@@ -1194,6 +1196,7 @@ export default function OrderForm({ orderId }: { orderId?: string }) {
           goodsValue={groupSubtotal(sub.id) + linkedDetail(sub).reduce((n, r) => n + (r.missing ? 0 : r.unit_price * r.qty), 0)}
           itemsKey={JSON.stringify([groupItems(sub.id).map(({ it }) => [it.product_id, it.qty]), sub.linked])}
           deliveryMethods={DELIVERY_METHODS}
+          statuses={ALL_STATUSES}
           jnt={JNT}
           isDropTarget={dropGroup === sub.id}
           onDragOver={(e) => allowDrop(e, sub.id)}

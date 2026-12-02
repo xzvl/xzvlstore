@@ -384,7 +384,7 @@ function batchToPayMessageText(order: Order, b: OrderBatch): string {
   const shippingLine = pickup ? "" : fee != null ? `\n• Shipping Fee — ₱${fee.toLocaleString()}` : "\n• Shipping Fee — to be confirmed";
   const amountDue = goods + (fee ?? 0);
   const intro =
-    order.status === "pending" ? "Thank you for your order!" : "Your order has arrived and is now ready for shipment.";
+    b.status === "pending" ? "Thank you for your order!" : "Your order has arrived and is now ready for shipment.";
 
   return `Good day,
 
@@ -571,6 +571,9 @@ function AdminOrdersPageInner() {
   const [exportOpen, setExportOpen] = useState(false);
   const [quickEdit, setQuickEdit] = useState<Order | null>(null);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
+  // Set when the popup is changing a batch's status instead of the order's own.
+  const [statusBatch, setStatusBatch] = useState<{ id: string; label: string } | null>(null);
+  const closeStatus = () => { setStatusOrder(null); setStatusBatch(null); };
 
   // Batches can carry items of the customer's other orders, so linked items are looked up across all orders.
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
@@ -645,7 +648,8 @@ function AdminOrdersPageInner() {
       });
       if (res.ok) {
         const updated = await res.json();
-        setOrders(prev => prev.map(o => (o.id === id ? updated : o)));
+        // The PATCH response has no product images; a status change leaves the items alone, so keep them.
+        setOrders(prev => prev.map(o => (o.id === id ? { ...updated, items: o.items } : o)));
         fetchStats();
         toast.success(`Status changed to ${cap(newStatus)}.`);
       } else {
@@ -653,6 +657,29 @@ function AdminOrdersPageInner() {
       }
     } catch {
       toast.error("Couldn't update the status.");
+    }
+    setUpdating(null);
+  };
+
+  // A batch's own status lives in the order's sub_orders list.
+  const updateBatchStatus = async (order: Order, batchId: string, label: string, newStatus: OrderStatus) => {
+    setUpdating(order.id);
+    try {
+      const sub_orders = (order.sub_orders ?? []).map((x) => (x.id === batchId ? { ...x, status: newStatus } : x));
+      const res = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sub_orders }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setOrders(prev => prev.map(o => (o.id === order.id ? { ...json, items: o.items } : o)));
+        toast.success(`${label} status changed to ${cap(newStatus)}.`);
+      } else {
+        toast.error(json?.error ?? "Couldn't update the batch status.");
+      }
+    } catch {
+      toast.error("Couldn't update the batch status.");
     }
     setUpdating(null);
   };
@@ -995,6 +1022,19 @@ function AdminOrdersPageInner() {
                                 <div key={b.id} className="rounded-lg border border-line/30 p-3">
                                   <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
                                     <span className="text-[14px] font-semibold text-fg">{b.label}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStatusOrder(order);
+                                        setStatusBatch(b.main ? null : { id: b.id, label: b.label });
+                                      }}
+                                      disabled={updating === order.id}
+                                      title="Change status"
+                                      aria-label={`Change status of ${b.label} (currently ${cap(b.status)})`}
+                                      className="ui-focus rounded-full transition-opacity hover:opacity-80 disabled:opacity-50"
+                                    >
+                                      <OrderStatusBadge status={b.status} />
+                                    </button>
                                     <span className="text-accent/70">{b.delivery_method ?? "No delivery method"}</span>
                                     <span className="tabular-nums text-accent/70">
                                       Fee <span className="text-fg">{batchFeeText(b)}</span>
@@ -1012,7 +1052,7 @@ function AdminOrdersPageInner() {
                                         )}
                                       </span>
                                     )}
-                                    {!NO_MESSAGE_STATUSES.includes(order.status) && (
+                                    {!NO_MESSAGE_STATUSES.includes(b.status as OrderStatus) && (
                                       <div className="flex w-full gap-2 sm:ml-auto sm:w-60" onClick={(e) => e.stopPropagation()}>
                                         <CopyTextButton text={batchNotifyMessageText(order, b)} label="Notify" />
                                         <CopyTextButton text={batchToPayMessageText(order, b)} label="To pay" />
@@ -1064,6 +1104,7 @@ function AdminOrdersPageInner() {
                                       <a href={`/admin/orders/${l.owner_id}`} className="text-primary underline underline-offset-2">
                                         Order {l.owner_number != null ? `#${l.owner_number}` : ""}
                                       </a>
+                                      <OrderStatusBadge status={l.status} />
                                       <span className="text-accent/70">
                                         · {l.batch_label}
                                         {l.delivery_method ? ` · ${l.delivery_method}` : ""}
@@ -1138,14 +1179,17 @@ function AdminOrdersPageInner() {
 
       <Modal
         open={statusOrder !== null}
-        onClose={() => setStatusOrder(null)}
-        title="Change status"
-        description={statusOrder ? `${statusOrder.order_number != null ? `#${statusOrder.order_number} · ` : ""}${statusOrder.name}` : undefined}
+        onClose={closeStatus}
+        title={statusBatch ? `Change ${statusBatch.label} status` : "Change status"}
+        description={statusOrder ? `${statusBatch ? `${statusBatch.label} · ` : ""}${statusOrder.order_number != null ? `#${statusOrder.order_number} · ` : ""}${statusOrder.name}` : undefined}
         size="sm"
       >
-        <div className="space-y-1" role="radiogroup" aria-label="Order status">
+        <div className="space-y-1" role="radiogroup" aria-label={statusBatch ? `${statusBatch.label} status` : "Order status"}>
           {ALL_STATUSES.map((s) => {
-            const current = statusOrder?.status === s;
+            const currentStatus = statusBatch
+              ? (statusOrder?.sub_orders ?? []).find((x) => x.id === statusBatch.id)?.status || statusOrder?.status
+              : statusOrder?.status;
+            const current = currentStatus === s;
             return (
               <button
                 key={s}
@@ -1155,9 +1199,12 @@ function AdminOrdersPageInner() {
                 disabled={updating !== null}
                 onClick={async () => {
                   if (!statusOrder) return;
-                  const id = statusOrder.id;
-                  setStatusOrder(null);
-                  if (!current) await updateStatus(id, s);
+                  const order = statusOrder;
+                  const batch = statusBatch;
+                  closeStatus();
+                  if (current) return;
+                  if (batch) await updateBatchStatus(order, batch.id, batch.label, s);
+                  else await updateStatus(order.id, s);
                 }}
                 className={cx(
                   "ui-focus flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-[14px] transition-colors disabled:opacity-50",

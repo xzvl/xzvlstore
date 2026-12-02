@@ -25,6 +25,8 @@ export type OrderBatch = {
   delivery_method: string | null;
   shipping_fee: number | null;
   tracking_number: string | null;
+  /** The batch's status. The main order's is the order's own status. */
+  status: string;
   items: OrderItem[];
   /** Items of the customer's OTHER orders that ship in this batch. They stay on (and are billed with) their own order. */
   linked: ResolvedLink[];
@@ -36,7 +38,7 @@ export type OrderBatch = {
  * `lookup` (order id → order) resolves linked items; links that can't be found are skipped.
  */
 export function orderBatches(
-  order: Pick<Order, "items" | "sub_orders" | "delivery_method" | "shipping_fee" | "tracking_number">,
+  order: Pick<Order, "items" | "sub_orders" | "delivery_method" | "shipping_fee" | "tracking_number" | "status">,
   lookup?: Map<string, Order>
 ): OrderBatch[] | null {
   const saved = Array.isArray(order.sub_orders) ? order.sub_orders : [];
@@ -71,6 +73,7 @@ export function orderBatches(
       delivery_method: mainInfo?.delivery_method ?? order.delivery_method,
       shipping_fee: mainInfo ? mainInfo.shipping_fee : order.shipping_fee,
       tracking_number: order.tracking_number,
+      status: order.status,
       // An item pointing at a batch that no longer exists falls back to the main order.
       items: order.items.filter((it) => !it.sub_order_id || !subIds.has(it.sub_order_id)),
       linked: [],
@@ -82,6 +85,7 @@ export function orderBatches(
       delivery_method: s.delivery_method,
       shipping_fee: s.shipping_fee,
       tracking_number: s.tracking_number ?? null,
+      status: s.status || order.status,
       items: order.items.filter((it) => it.sub_order_id === s.id),
       linked: resolve(s.linked_items),
     })),
@@ -97,6 +101,8 @@ export type InboundLink = {
   delivery_method: string | null;
   shipping_fee: number | null;
   tracking_number: string | null;
+  /** The status of that batch. */
+  status: string;
   qty: number;
 };
 
@@ -121,6 +127,7 @@ export function inboundLinks(order: Pick<Order, "id">, all: Order[]): Map<string
             delivery_method: s.delivery_method,
             shipping_fee: s.shipping_fee,
             tracking_number: s.tracking_number ?? null,
+            status: s.status || o.status,
             qty: l.qty,
           },
         ]);

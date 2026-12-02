@@ -153,7 +153,10 @@ export default function OrdersPage() {
                                 return (
                                   <div key={b.id} className="rounded-ctl bg-panel ring-1 ring-line/15 p-3 md:p-4">
                                     <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px]">
-                                      <span className="text-[13px] font-semibold text-fg">{b.label}</span>
+                                      <span className="flex items-center gap-2 text-[13px] font-semibold text-fg">
+                                        {b.label}
+                                        <StatusBadge status={b.status} />
+                                      </span>
                                       <span className="text-fg/60">{b.delivery_method ?? "Delivery TBA"}</span>
                                       <span className="tabular-nums text-fg/60">
                                         Delivery fee <span className="text-fg">{batchFeeText(b)}</span>
@@ -201,7 +204,8 @@ export default function OrdersPage() {
                                   return (
                                     <p key={`${it.item_id}-${k}`} className="text-[12px] leading-relaxed text-fg/80">
                                       {it.product} <span className="tabular-nums text-fg/60">×{l.qty}</span> ships with Order{" "}
-                                      {l.owner_number != null ? `#${l.owner_number}` : ""} · {l.batch_label}
+                                      {l.owner_number != null ? `#${l.owner_number}` : ""} · {l.batch_label}{" "}
+                                      <StatusBadge status={l.status} />
                                       {l.tracking_number && (
                                         <>
                                           {" · Tracking "}

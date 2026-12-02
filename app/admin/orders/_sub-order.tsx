@@ -20,16 +20,19 @@ export type SubOrder = {
   shipping_fee: string;
   /** This batch's waybill / tracking number. */
   tracking_number: string;
+  /** This batch's own status (same values as an order's). */
+  status: string;
   /** Items of the customer's other orders that ship in this batch. */
   linked: LinkedItem[];
 };
 
-export const newSubOrder = (n: number, deliveryMethod: string): SubOrder => ({
+export const newSubOrder = (n: number, deliveryMethod: string, status: string): SubOrder => ({
   id: `sub_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
   name: `Batch ${n}`,
   delivery_method: deliveryMethod,
   shipping_fee: "",
   tracking_number: "",
+  status,
   linked: [],
 });
 
@@ -69,6 +72,7 @@ export default function SubOrderCard({
   goodsValue,
   itemsKey,
   deliveryMethods,
+  statuses,
   jnt,
   isDropTarget,
   onDragOver,
@@ -97,6 +101,8 @@ export default function SubOrderCard({
   /** Changes whenever the items in this group change, so the fee is recomputed. */
   itemsKey: string;
   deliveryMethods: string[];
+  /** Status choices (the same list as an order's). */
+  statuses: string[];
   jnt: string;
   isDropTarget: boolean;
   onDragOver: (e: React.DragEvent) => void;
@@ -164,7 +170,10 @@ export default function SubOrderCard({
         }
       />
 
-      <FormGrid cols={3}>
+      <FormGrid cols={3} className="lg:grid-cols-4">
+        <Select label="Status" value={sub.status} onChange={(e) => onChange({ status: e.target.value })}>
+          {statuses.map((st) => <option key={st} value={st}>{st.charAt(0).toUpperCase() + st.slice(1)}</option>)}
+        </Select>
         <Select
           label="Delivery method"
           value={sub.delivery_method}
