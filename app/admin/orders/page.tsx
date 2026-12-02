@@ -928,7 +928,7 @@ function AdminOrdersPageInner() {
                     key={order.id}
                     className={cx("relative overflow-hidden rounded-lg border", accountFlag ? ACCOUNT_FLAG_STYLES[accountFlag].card : "border-line/30 bg-panel")}
                   >
-                    <div className="flex flex-col gap-3 px-3 py-3 pr-0 sm:px-4 sm:pr-12 md:flex-row md:items-center lg:pr-4">
+                    <div className="flex flex-col gap-3 px-3 py-3 pr-12 sm:px-4 sm:pr-12 md:flex-row md:items-center lg:pr-4">
                       <div className="flex min-w-0 flex-1 items-start gap-2">
                         <IconButton
                           icon={isOpen ? "expand_less" : "expand_more"}
