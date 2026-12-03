@@ -12,9 +12,12 @@ export default function ProductCard({
   product,
   useSocialImage = false,
   sneakPeekLabel = "Coming Soon",
+  socialWithMainHover = false,
 }: {
   product: StoreProduct;
   useSocialImage?: boolean;
+  /** Show the social image by default and swap to the main image on hover. */
+  socialWithMainHover?: boolean;
   /** Text of the disabled button shown for sneak-peek products. */
   sneakPeekLabel?: string;
 }) {
@@ -23,8 +26,15 @@ export default function ProductCard({
   const { addItem, isBlocked } = useCart();
   const router = useRouter();
 
-  const mainImage = useSocialImage ? product.social_image ?? product.image : product.image;
-  const hoverImage = useSocialImage ? null : product.gallery_images[0];
+  const social = useSocialImage || socialWithMainHover;
+  const mainImage = social ? product.social_image ?? product.image : product.image;
+  const hoverImage = socialWithMainHover
+    ? product.social_image
+      ? product.image
+      : product.gallery_images[0]
+    : useSocialImage
+    ? null
+    : product.gallery_images[0];
   const unavailable = product.sneak_peek || product.bundle_only;
   const off =
     product.sale_price && product.price > 0

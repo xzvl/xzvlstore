@@ -6,7 +6,13 @@ import ProductCard from "@/components/ProductCard";
 
 // Phone/small-tablet swipe rail: ~2.3 cards visible so the next one peeks in,
 // with a progress pill below.
-export default function MobileProductCarousel({ products }: { products: StoreProduct[] }) {
+export default function MobileProductCarousel({
+  products,
+  socialWithMainHover = false,
+}: {
+  products: StoreProduct[];
+  socialWithMainHover?: boolean;
+}) {
   const n = products.length;
   const [progress, setProgress] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -29,7 +35,7 @@ export default function MobileProductCarousel({ products }: { products: StorePro
       >
         {products.map((p) => (
           <div key={p.id} className="snap-start flex-shrink-0 w-[43%] min-[480px]:w-[30%]">
-            <ProductCard product={p} />
+            <ProductCard product={p} socialWithMainHover={socialWithMainHover} />
           </div>
         ))}
       </div>

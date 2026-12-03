@@ -13,6 +13,7 @@ import ProductTeaserCarousel from "@/components/ProductTeaserCarousel";
 import MobileProductCarousel from "@/components/MobileProductCarousel";
 import BundleCard from "@/components/BundleCard";
 import { getStoreBundles } from "@/lib/bundles";
+import { getSaleProducts } from "@/lib/sale-products";
 
 // ─── Data helpers ─────────────────────────────────────────────────────────────
 
@@ -134,15 +135,21 @@ function SectionHeader({
   );
 }
 
-function ProductGrid({ products }: { products: StoreProduct[] }) {
+function ProductGrid({
+  products,
+  socialWithMainHover = false,
+}: {
+  products: StoreProduct[];
+  socialWithMainHover?: boolean;
+}) {
   if (products.length === 0) return null;
   return (
     <>
-      <MobileProductCarousel products={products} />
+      <MobileProductCarousel products={products} socialWithMainHover={socialWithMainHover} />
       {/* Tablet+: grid */}
       <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-8">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} />
+          <ProductCard key={p.id} product={p} socialWithMainHover={socialWithMainHover} />
         ))}
       </div>
     </>
@@ -183,9 +190,10 @@ const PERKS = [
 ];
 
 export default async function HomePage() {
-  const [siteContent, newReleases, bundles, preOrders, sneakPeeks, ttProducts, hasbroProducts] = await Promise.all([
+  const [siteContent, newReleases, saleProducts, bundles, preOrders, sneakPeeks, ttProducts, hasbroProducts] = await Promise.all([
     getSiteContent(),
     getNewReleases(5),
+    getSaleProducts(5),
     getStoreBundles(),
     getPreOrders(),
     getSneakPeeks(),
@@ -290,6 +298,14 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
+
+        {/* ── On Sale ── */}
+        {saleProducts.length > 0 && (
+          <section className={`${WRAP} pt-14 md:pt-24 reveal`}>
+            <SectionHeader tag="Limited time" title="On sale" href="/collection/sale" />
+            <ProductGrid products={saleProducts} socialWithMainHover />
+          </section>
+        )}
 
         {/* ── Sneak Peek ── */}
         {sneakPeeks.length > 0 && (
